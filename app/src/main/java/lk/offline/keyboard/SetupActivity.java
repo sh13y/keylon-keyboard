@@ -66,6 +66,8 @@ public class SetupActivity extends Activity {
         });
         box.addView(theme);
 
+        check("numberRow", "Number row instead of toolbar", false);
+
         slider("gapX", "Side gap between keys");
         slider("gapY", "Gap between rows");
 

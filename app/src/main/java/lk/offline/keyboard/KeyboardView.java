@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.HapticFeedbackConstants;
@@ -84,6 +85,7 @@ public class KeyboardView extends View {
     private static final int GREEN = 0xFF25D366;
     private final OverScroller scroller;
     private final ColorMatrixColorFilter grey;
+    private Typeface emojiFont;            // null = the phone's own emoji
     private VelocityTracker tracker;
     private String[][] emojiGroups;        // snapshot, so recents don't jump while typing
     private float[] sectionTop;
@@ -94,7 +96,7 @@ public class KeyboardView extends View {
     private int shift = 0;                 // 0 off, 1 once, 2 caps lock
     private boolean manualShift;
     private long lastShiftTap;
-    private boolean autoCap = true, ligatures = false, numericField = false;
+    private boolean autoCap = true, ligatures = false, numericField = false, numberRow = false;
     private int layout = ENGLISH;
     private final List<Integer> layouts = new ArrayList<>();
     private String suggestion, query = "";
@@ -129,6 +131,11 @@ public class KeyboardView extends View {
         ColorMatrix m = new ColorMatrix();
         m.setSaturation(0);
         grey = new ColorMatrixColorFilter(m);
+        try {
+            emojiFont = Typeface.createFromAsset(context.getAssets(), "NotoColorEmoji.ttf");
+        } catch (RuntimeException e) {
+            emojiFont = null;              // font file missing
+        }
         setTheme(0);
         layouts.add(PHONETIC);
         layouts.add(ENGLISH);
@@ -146,6 +153,7 @@ public class KeyboardView extends View {
         setTheme(p.getInt("theme", 0));
         gapX = p.getInt("gapX", 8) - 8;
         gapY = p.getInt("gapY", 8) - 8;
+        numberRow = p.getBoolean("numberRow", false);
         layouts.clear();
         if (p.getBoolean("phonetic", true)) layouts.add(PHONETIC);
         if (p.getBoolean("wijesekara", false)) layouts.add(WIJESEKARA);
@@ -269,10 +277,14 @@ public class KeyboardView extends View {
             for (int i = 0; i < LIGATURES.length; i++)
                 add(6 + i * 110, 20, 102, 125, LIGATURES[i], null, LIGATURE, true);
             add(1326, 20, 108, 125, "✕", null, T_AUTOCAP, false);
-        } else {
+        } else if (numberRow) {
             add(4, 10, 156, 138, "", null, T_CLIP, true);
             for (int i = 0; i < 10; i++)
                 add(170 + i * 127, 10, 119, 138, String.valueOf((i + 1) % 10), null, NUMBER, true);
+        } else {
+            int[] tools = {T_HIDE, T_LOCK, T_TRANSLATE, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
+            float[] tx = {98, 305, 513, 719, 926, 1133, 1340};
+            for (int i = 0; i < tools.length; i++) add(tx[i] - 100, 0, 200, 160, "", null, tools[i], false);
         }
     }
 
@@ -442,7 +454,13 @@ public class KeyboardView extends View {
         canvas.save();
         canvas.scale(sx, sy);
         if (page == EMOJI_PAGE) drawEmojiGrid(canvas);
-        for (Key k : keys) draw(canvas, k);
+        for (Key k : keys) {
+            boolean isEmoji = page == EMOJI_PAGE && (k.code == FIND || k.code >= TAB)
+                    || page == SEARCH_PAGE && k.code == 0 && k.r.top < GRID_TOP;
+            text.setTypeface(isEmoji ? emojiFont : null);
+            draw(canvas, k);
+        }
+        text.setTypeface(null);
         canvas.restore();
     }
 
@@ -470,7 +488,7 @@ public class KeyboardView extends View {
         line.setColor(FG);
         line.setStrokeWidth(8);
 
-        if (k.code == T_CLIP) { drawClipboard(c, cx, cy); return; }
+        if (k.code >= T_HIDE && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
 
         if (page == EMOJI_PAGE && k.code == FIND) {
             text.setColorFilter(grey);
@@ -562,14 +580,66 @@ public class KeyboardView extends View {
         c.drawPath(path, line);
     }
 
-    private void drawClipboard(Canvas c, float x, float y) {
-        c.drawRoundRect(new RectF(x - 29, y - 26, x + 29, y + 32), 7, 7, fill);
-        c.drawCircle(x, y - 24, 9, fill);
-        line.setColor(KEY_BOTTOM);
-        line.setStrokeWidth(6);
-        poly(c, x - 13, y - 9, x + 13, y - 9);
-        poly(c, x - 13, y + 4, x + 13, y + 4);
-        poly(c, x - 13, y + 17, x + 2, y + 17);
+    private void drawTool(Canvas c, int code, float x, float y) {
+        line.setStrokeWidth(9);
+        switch (code) {
+            case T_HIDE:
+                c.drawArc(new RectF(x - 27, y - 27, x + 27, y + 27), 180, 295, false, line);
+                line.setStrokeWidth(13);
+                poly(c, x + 2, y - 5, x - 10, y + 25);
+                break;
+            case T_LOCK:
+                c.drawArc(new RectF(x - 13, y - 29, x + 13, y - 1), 180, 180, false, line);
+                poly(c, x - 13, y - 15, x - 13, y - 6);
+                poly(c, x + 13, y - 15, x + 13, y - 6);
+                c.drawRoundRect(new RectF(x - 25, y - 11, x + 25, y + 32), 8, 8, fill);
+                fill.setColor(BG);
+                c.drawCircle(x, y + 11, 6, fill);
+                break;
+            case T_TRANSLATE:
+                line.setStrokeWidth(6);
+                poly(c, x - 30, y - 20, x + 10, y - 20);
+                poly(c, x - 10, y - 28, x - 10, y - 20);
+                poly(c, x + 1, y - 20, x - 8, y - 2, x - 25, y + 15);
+                poly(c, x - 18, y - 9, x - 8, y + 3, x, y + 9);
+                line.setStrokeWidth(7);
+                poly(c, x + 2, y + 27, x + 17, y - 6, x + 30, y + 27);
+                poly(c, x + 8, y + 15, x + 25, y + 15);
+                break;
+            case T_EDIT: {
+                Path p = new Path();
+                p.moveTo(x - 24, y + 13); p.lineTo(x - 24, y - 2); p.lineTo(x + 10, y - 31);
+                p.lineTo(x + 24, y - 17); p.lineTo(x - 9, y + 13); p.close();
+                c.drawPath(p, fill);
+                fill.setColor(BG);
+                c.drawCircle(x + 9, y - 17, 4, fill);
+                poly(c, x - 23, y + 27, x + 23, y + 27);
+                break;
+            }
+            case T_AUTOCAP:
+                fill.setColor(autoCap ? FG : 0xFF777777);
+                c.drawCircle(x, y, 32, fill);
+                line.setColor(BG);
+                line.setStrokeWidth(7);
+                poly(c, x - 13, y + 14, x, y - 16, x + 13, y + 14);
+                poly(c, x - 7, y + 4, x + 7, y + 4);
+                break;
+            case T_CLIP:
+                c.drawRoundRect(new RectF(x - 29, y - 26, x + 29, y + 32), 7, 7, fill);
+                c.drawCircle(x, y - 24, 9, fill);
+                line.setColor(BG);
+                line.setStrokeWidth(6);
+                poly(c, x - 13, y - 9, x + 13, y - 9);
+                poly(c, x - 13, y + 4, x + 13, y + 4);
+                poly(c, x - 13, y + 17, x + 2, y + 17);
+                break;
+            case T_MIC:
+                c.drawRoundRect(new RectF(x - 10, y - 32, x + 10, y + 8), 10, 10, fill);
+                line.setStrokeWidth(6);
+                c.drawArc(new RectF(x - 20, y - 22, x + 20, y + 18), 10, 160, false, line);
+                poly(c, x, y + 19, x, y + 29);
+                break;
+        }
     }
 
     // ---- emoji grid ----
@@ -579,6 +649,7 @@ public class KeyboardView extends View {
         c.clipRect(0, GRID_TOP, W, GRID_BOTTOM);
         text.setColor(FG);
         text.setTextSize(88);
+        text.setTypeface(emojiFont);
         for (int g = 0; g < emojiGroups.length; g++) {
             float top = GRID_TOP + sectionTop[g] - emojiY;
             String[] group = emojiGroups[g];
@@ -593,6 +664,7 @@ public class KeyboardView extends View {
                 c.drawText(group[i], x + CELL_W / 2, y + CELL_H / 2 + 31, text);
             }
         }
+        text.setTypeface(null);
         c.restore();
     }
 

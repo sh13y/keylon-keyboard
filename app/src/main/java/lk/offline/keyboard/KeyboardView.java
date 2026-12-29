@@ -229,9 +229,12 @@ public class KeyboardView extends View {
         float[] left = {9, 80, 224};
         float[] top = {186, 377, 568};
         for (int r = 0; r < 3; r++)
-            for (int i = 0; i < rows[r].length(); i++)
-                add(left[r] + i * 144, top[r], 126, 150, rows[r].substring(i, i + 1),
+            for (int i = 0; i < rows[r].length(); i++) {
+                char letter = rows[r].charAt(i);
+                String label = String.valueOf(shift > 0 ? letter : Character.toLowerCase(letter));
+                add(left[r] + i * 144, top[r], 126, 150, label,
                         hints[r].substring(i, i + 1), 0, true);
+            }
         add(20, 568, 184, 150, "", null, SHIFT, false);
         add(1234, 568, 196, 150, "", null, DELETE, false);
         bottomRow(numericField ? "123" : "#", numericField ? NUMPAD : SYMBOLS);

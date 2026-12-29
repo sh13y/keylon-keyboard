@@ -1,21 +1,33 @@
-# Offline Sinhala Keyboard
+# Keylon (offline English + Sinhala keyboard)
 
 ## Build the APK free on GitHub (works from a phone browser)
-1. Sign in at github.com and create a new repository (private is fine).
+1. Create a repository named keylon-keyboard.
 2. Add file > Upload files > upload SinhalaKeyboard.zip (do not unzip) > Commit.
-3. Add file > Create new file, name it `.github/workflows/build.yml`, paste the contents of build.yml > Commit.
-4. Open the Actions tab, wait for the run to get a green tick, open it, download "keyboard-apk".
-5. Unzip it, tap app-release.apk, allow installing from that source.
-6. Open the app: Enable keyboard, then Choose keyboard.
+3. Add file > Create new file, name it `.github/workflows/build.yml`, paste build.yml > Commit.
+4. Actions tab > wait for the green tick > download "keyboard-apk".
+5. Uninstall any older Keylon, unzip, install app-release.apk.
+6. Open Keylon: Enable keyboard, then Choose keyboard.
 
-Or open the unzipped folder in Android Studio and use Build > Build APK(s).
+## Features
+- Settings (in the Keylon app): layouts, theme (Classic, Black, Light, Neon), key gaps
+- Toolbar: hide, privacy note, switch layout, editing panel, auto capitals
+  (joined-letter bar in Sinhala layouts), clipboard history and pins, voice keyboard
+- Type `50+25=` or `5 km to m` and tap the answer above the keys
+- Number pad for OTP, PIN and phone fields
+- Emoji categories and search (small English and Sinhala word list)
 
-## Typing Sinhala
-a අ  aa ආ  A/ae ඇ  Aa/aee ඈ  i ඉ  ii ඊ  u උ  uu ඌ  e එ  ee ඒ  o ඔ  oo ඕ  ai ඓ  au ඖ
-k ක  kh ඛ  g ග  gh ඝ  ch ච  j ජ  t ට  d ඩ  th ත  dh ද  n න  N ණ  p ප  b බ  m ම
-y ය  r ර  l ල  L ළ  w/v ව  s ස  sh ශ  Sh ෂ  h හ  f ෆ  GN ඥ  KN ඤ  x ං  H ඃ
-nng ඟ  nnd ඬ  nndh ඳ  mmb ඹ  R ෘ
+## Singlish
+a අ  aa ආ  A/ae ඇ  Aa/AA ඈ  i ඉ  ii ඊ  u උ  uu ඌ  R ඍ  Ru ඎ  e එ  ee ඒ  ai ඓ  o ඔ  oo ඕ  au/ou ඖ
+k ක  g ග  cha ච  j ජ  t ට  d ඩ  th ත  dh/q ද  n න  N ණ  p ප  b බ  m ම  y ය  r ර  l ල  L ළ
+w/v ව  s ස  sh ශ  S/Sh ෂ  h හ  f ෆ
+kh ඛ  gh ඝ  chh ඡ  T ඨ  D ඪ  Th ථ  dhh ධ  ph ඵ  bh භ
+zg/nga ඟ  zj ඦ  zd/nnda ඬ  zdh/zq/ndha ඳ  zk/kna ඤ  zh/gna ඥ  B/mba ඹ
+x/zn ං  H ඃ  kru කෘ  kruu කෲ  kya ක්‍ය  kra ක්‍ර
 
-## Signing
-The APK is signed with a debug key made fresh on each GitHub build. To install a newer
-build, uninstall the old one first. The keyboard is for sideloading, not the Play Store.
+## Wijesekara
+Type in the usual visual order (ෙ before the consonant). The first key of the third row
+types ඤ / ඥ. Long-press for ඳ ඞ ඦ ඬ ඟ.
+
+## Privacy
+No internet permission. Typed text is never saved. Clipboard history and pins stay in memory
+and disappear when Android stops the keyboard. Only your settings are saved.

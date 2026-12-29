@@ -17,6 +17,8 @@ import android.view.WindowInsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import android.content.SharedPreferences;
+
 /** The whole keyboard, drawn on one canvas. Coordinates use a 1440 x 940 design grid. */
 public class KeyboardView extends View {
 
@@ -25,19 +27,36 @@ public class KeyboardView extends View {
         void onLetter(char letter);
         void onKey(int code);
         void onCursor(int steps);
+        void onLigature(String text);
+        void onSuggestion(String text);
+        void onClip(String text);
     }
 
     public static final int SHIFT = 1, DELETE = 2, SYMBOLS = 3, EMOJI = 4, LANG = 5, SPACE = 6,
             PERIOD = 7, ENTER = 8, ABC = 9, PAGE = 10,
             T_HIDE = 20, T_LOCK = 21, T_TRANSLATE = 22, T_EDIT = 23, T_AUTOCAP = 24, T_CLIP = 25, T_MIC = 26,
             E_LEFT = 30, E_RIGHT = 31, E_UP = 32, E_DOWN = 33, E_HOME = 34, E_END = 35,
-            E_ALL = 36, E_COPY = 37, E_CUT = 38, E_PASTE = 39;
+            E_ALL = 36, E_COPY = 37, E_CUT = 38, E_PASTE = 39,
+            LIGATURE = 40, SUGGEST = 41, DISMISS = 42, NUMPAD = 43, FIND = 44, CLIP_CLEAR = 45;
+    private static final int TAB = 100, CLIP = 200, PIN = 300;
 
-    public static final int LETTERS = 0, SYMBOL_PAGE = 1, EMOJI_PAGE = 2, EDIT_PAGE = 3;
+    public static final int PHONETIC = 0, WIJESEKARA = 1, ENGLISH = 2;
+    private static final String[] BADGE = {"සි", "විජේ", "EN"};
+    private static final String[] NAME = {"සිංහල", "විජේසේකර", "ENGLISH"};
+
+    public static final int LETTERS = 0, SYMBOL_PAGE = 1, EMOJI_PAGE = 2, EDIT_PAGE = 3, NUM_PAGE = 4, CLIP_PAGE = 5, SEARCH_PAGE = 6;
 
     private static final float W = 1440f, H = 940f;
-    private static final int BG = 0xFF313131, FG = 0xFFF0F0F0, KEY_TOP = 0xFF6B6B6B,
-            KEY_BOTTOM = 0xFF505050, KEY_DOWN = 0xFF808080, SHADOW = 0xFF141414, ACCENT = 0xFF4FC3F7;
+    private static final int ACCENT = 0xFF4FC3F7;
+    // theme colours: background, text, key top, key bottom, pressed, shadow
+    private static final int[][] THEMES = {
+        {0xFF313131, 0xFFF0F0F0, 0xFF6B6B6B, 0xFF505050, 0xFF808080, 0xFF141414},   // Classic
+        {0xFF000000, 0xFFF0F0F0, 0xFF2E2E2E, 0xFF1F1F1F, 0xFF555555, 0xFF000000},   // Black
+        {0xFFDDE1E6, 0xFF202124, 0xFFFFFFFF, 0xFFF4F5F7, 0xFFBFC5CC, 0xFF9AA0A6},   // Light
+        {0xFF0B0B16, 0xFF5CFFE1, 0xFF1D1D36, 0xFF151528, 0xFF35356A, 0xFFB03CFF}    // Neon
+    };
+    private int BG, FG, KEY_TOP, KEY_BOTTOM, KEY_DOWN, SHADOW;
+    private float gapX = 0, gapY = 0;
 
     private static final class Key {
         final RectF r;
@@ -57,7 +76,11 @@ public class KeyboardView extends View {
     private int page = LETTERS, symbolPage = 0, emojiGroup = 0, emojiScroll = 0;
     private int shift = 0;                 // 0 off, 1 once, 2 caps lock
     private boolean manualShift;
-    private boolean sinhala = false, autoCap = true;
+    private boolean autoCap = true, ligatures = false, numericField = false;
+    private int layout = ENGLISH;
+    private final List<Integer> layouts = new ArrayList<>();
+    private String suggestion, query = "";
+    private int clipScroll = 0;
     private float sx = 1, sy = 1;
     private int bottomInset = 0;
 
@@ -77,47 +100,79 @@ public class KeyboardView extends View {
         {"%","©","®","™","✓","[","]"}
     };
 
-    private static final String[] EMOJI_GROUPS = {
-        "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬",
-        "👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 💪 🙏 👏 🙌 👐 🤲 🤝 ✊ 👊 🤛 🤜 ✍️ 💅 👀 👄 🧠 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵",
-        "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💞 💓 💗 💖 💘 💝 💯 ✨ ⭐ 🌟 🔥 💥 💫 🎉 🎊 🎂 🎁 🎈 🏆 ✅ ❌ ❓ ❗ ⚠️ 🔔 💤 💬",
-        "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐘 🐔 🐧 🐦 🦆 🦅 🦉 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🐠 🐬 🐳 🌸 🌹 🌺 🌻 🌼 🌷 🌱 🌴 🌳 🍀 🍁 🌞 🌝 🌚 🌧️ ⛈️ 🌈 🌊",
-        "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥦 🥒 🌶️ 🌽 🥕 🍞 🧀 🍳 🥞 🍗 🍔 🍟 🍕 🌭 🥪 🌮 🍜 🍝 🍛 🍚 🍣 🍤 🍦 🍩 🍪 🍰 🍫 🍬 ☕ 🍵 🥤 🍹 🍺",
-        "🚗 🚕 🚌 🚓 🚑 🚒 🚚 🚜 🏍️ 🛵 🚲 🛺 🚂 🚆 ✈️ 🚀 🚁 ⛵ 🚢 🏠 🏡 🏢 🏥 🏫 ⛪ 🛕 🕌 🏖️ 🏝️ ⛰️ ⚽ 🏀 🏏 🏐 🎾 🏸 🎮 🎲 🎸 🎧 📱 💻 📷 📺 ⏰ 💡 💰 💳 📚 ✏️ 🔒 🔑"
-    };
-    private static final String[] EMOJI_TABS = {"😀", "👍", "❤️", "🐶", "🍎", "🚗"};
-    private final String[][] emoji = new String[EMOJI_GROUPS.length][];
-
     public KeyboardView(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        for (int i = 0; i < EMOJI_GROUPS.length; i++) emoji[i] = EMOJI_GROUPS[i].split(" ");
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
         text.setTextAlign(Paint.Align.CENTER);
+        setTheme(0);
+        layouts.add(PHONETIC);
+        layouts.add(ENGLISH);
         build();
     }
 
     // ---- state ----
+
+    private void setTheme(int i) {
+        int[] t = THEMES[Math.max(0, Math.min(i, THEMES.length - 1))];
+        BG = t[0]; FG = t[1]; KEY_TOP = t[2]; KEY_BOTTOM = t[3]; KEY_DOWN = t[4]; SHADOW = t[5];
+    }
+
+    public void applySettings(SharedPreferences p) {
+        setTheme(p.getInt("theme", 0));
+        gapX = p.getInt("gapX", 8) - 8;
+        gapY = p.getInt("gapY", 8) - 8;
+        layouts.clear();
+        if (p.getBoolean("phonetic", true)) layouts.add(PHONETIC);
+        if (p.getBoolean("wijesekara", false)) layouts.add(WIJESEKARA);
+        if (p.getBoolean("english", true)) layouts.add(ENGLISH);
+        if (layouts.isEmpty()) layouts.add(ENGLISH);
+        if (!layouts.contains(layout)) layout = layouts.get(layouts.size() - 1);
+        build();
+        invalidate();
+    }
 
     public void setPage(int p) {
         cancelTouch();
         page = p;
         symbolPage = 0;
         emojiScroll = 0;
+        clipScroll = 0;
+        query = "";
+        suggestion = null;
         build();
         invalidate();
     }
 
     public int page() { return page; }
-    public boolean sinhala() { return sinhala; }
-    public void toggleLanguage() { sinhala = !sinhala; shift = 0; manualShift = false; build(); invalidate(); }
+    public int layout() { return layout; }
+    public boolean sinhala() { return layout != ENGLISH; }
+    private int nextLayout() { return layouts.get((layouts.indexOf(layout) + 1) % layouts.size()); }
+    public void toggleLanguage() {
+        layout = nextLayout();
+        shift = 0; manualShift = false; ligatures = false;
+        build();
+        invalidate();
+        setAlpha(0.4f);
+        animate().alpha(1f).setDuration(120);
+    }
+    public void toggleLigatures() { ligatures = !ligatures; build(); invalidate(); }
+    public void setNumericField(boolean n) { numericField = n; ligatures = false; }
+    public void setSuggestion(String s) {
+        if (s == null ? suggestion == null : s.equals(suggestion)) return;
+        suggestion = s;
+        build();
+        invalidate();
+    }
+    public void refresh() { build(); invalidate(); }
+    public String query() { return query; }
     public boolean autoCap() { return autoCap; }
     public void toggleAutoCap() { autoCap = !autoCap; if (!autoCap && shift == 1) shift = 0; invalidate(); }
     public boolean shifted() { return shift > 0; }
-    public void cycleShift() { shift = (shift + 1) % 3; manualShift = shift != 0; invalidate(); }
-    public void consumeShift() { manualShift = false; if (shift == 1) { shift = 0; invalidate(); } }
+    public void cycleShift() { shift = (shift + 1) % 3; manualShift = shift != 0; build(); invalidate(); }
+    public void consumeShift() { manualShift = false; if (shift == 1) { shift = 0; build(); invalidate(); } }
     public void setAutoShift(boolean on) {
         if (!manualShift && shift != 2 && shift != (on ? 1 : 0)) { shift = on ? 1 : 0; invalidate(); }
     }
@@ -133,13 +188,39 @@ public class KeyboardView extends View {
 
     private void build() {
         keys.clear();
-        int[] tools = {T_HIDE, T_LOCK, T_TRANSLATE, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
-        float[] tx = {98, 305, 513, 719, 926, 1133, 1340};
-        for (int i = 0; i < tools.length; i++) add(tx[i] - 100, 0, 200, 160, "", null, tools[i], false);
-        if (page == LETTERS) buildLetters();
-        else if (page == SYMBOL_PAGE) buildSymbols();
+        buildTopBar();
+        if (page == LETTERS || page == SEARCH_PAGE) {
+            if (layout == WIJESEKARA) buildWijesekara(); else buildLetters();
+        } else if (page == SYMBOL_PAGE) buildSymbols();
         else if (page == EMOJI_PAGE) buildEmoji();
+        else if (page == NUM_PAGE) buildNumpad();
+        else if (page == CLIP_PAGE) buildClips();
         else buildEdit();
+    }
+
+    private static final String[] LIGATURES = {
+        "\u0DCA\u200Dර", "\u0DCA\u200Dය", "ර\u0DCA\u200D", "ක\u0DCA\u200Dර", "ප\u0DCA\u200Dර",
+        "ත\u0DCA\u200Dර", "න\u0DCA\u200Dද", "න\u0DCA\u200Dධ", "ණ\u0DCA\u200Dඩ", "ක\u0DCA\u200Dෂ",
+        "ර\u0DCA\u200Dය", "ZWJ"
+    };
+
+    private void buildTopBar() {
+        if (page == SEARCH_PAGE) {
+            List<String> found = Emoji.search(shownQuery());
+            if (found.isEmpty()) add(20, 20, 1400, 125, "Type to search emoji", null, -1, false);
+            for (int i = 0; i < found.size() && i < 8; i++) add(i * 180, 0, 180, 160, found.get(i), null, 0, false);
+        } else if (suggestion != null) {
+            add(20, 20, 1200, 125, suggestion.trim(), null, SUGGEST, true);
+            add(1240, 20, 180, 125, "✕", null, DISMISS, false);
+        } else if (ligatures && layout != ENGLISH) {
+            for (int i = 0; i < LIGATURES.length; i++)
+                add(6 + i * 110, 20, 102, 125, LIGATURES[i], null, LIGATURE, true);
+            add(1326, 20, 108, 125, "✕", null, T_AUTOCAP, false);
+        } else {
+            int[] tools = {T_HIDE, T_LOCK, T_TRANSLATE, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
+            float[] tx = {98, 305, 513, 719, 926, 1133, 1340};
+            for (int i = 0; i < tools.length; i++) add(tx[i] - 100, 0, 200, 160, "", null, tools[i], false);
+        }
     }
 
     private void buildLetters() {
@@ -153,14 +234,45 @@ public class KeyboardView extends View {
                         hints[r].substring(i, i + 1), 0, true);
         add(20, 568, 184, 150, "", null, SHIFT, false);
         add(1234, 568, 196, 150, "", null, DELETE, false);
-        bottomRow("#", SYMBOLS);
+        bottomRow(numericField ? "123" : "#", numericField ? NUMPAD : SYMBOLS);
+    }
+
+    // Wijesekara needs three more keys than QWERTY (ත, ල, ග), so it has its own columns.
+    private static final String[][] WIJ = {
+        {"ු","අ","ැ","ර","එ","හ","ම","ස","ද","ච"},
+        {"්","ි","ා","ෙ","ට","ය","ව","න","ක","ත"},
+        {"ඤ","ං","ජ","ඩ","ඉ","බ","ප","ල","ග"}
+    };
+    private static final String[][] WIJ_SHIFT = {
+        {"ූ","උ","ෑ","ඍ","ඒ","ශ","ඹ","ෂ","ධ","ඡ"},
+        {"ෟ","ී","ෘ","ෆ","ඨ","\u0DCA\u200Dය","ළු","ණ","ඛ","ථ"},
+        {"ඥ","ඃ","ඣ","ඪ","ඊ","භ","ඵ","ළ","ඝ"}
+    };
+    private static final String[][] WIJ_HINT = {
+        {"1","2","3","4","5","6","7","8","9","0"},
+        {"@","#","_","&","-","+","(",")","ඳ","/"},
+        {"*","ඞ","ඦ","ඬ",":",";","!","?","ඟ"}
+    };
+
+    private void buildWijesekara() {
+        String[][] w = shift > 0 ? WIJ_SHIFT : WIJ;
+        float pitch = W / 11;
+        for (int r = 0; r < 3; r++)
+            for (int i = 0; i < w[r].length; i++) {
+                if (r < 2) add(9 + i * 144, 186 + r * 191, 126, 150, w[r][i], WIJ_HINT[r][i], 0, true);
+                else add((i + 1) * pitch + 6, 568, pitch - 12, 150, w[r][i], WIJ_HINT[r][i], 0, true);
+            }
+        add(6, 568, pitch - 12, 150, "", null, SHIFT, false);
+        add(10 * pitch + 6, 568, pitch - 12, 150, "", null, DELETE, false);
+        bottomRow(numericField ? "123" : "#", numericField ? NUMPAD : SYMBOLS);
     }
 
     private void bottomRow(String modeLabel, int modeCode) {
-        add(20, 759, 180, 150, modeLabel, null, modeCode, false);
+        if (page == SEARCH_PAGE) add(20, 759, 180, 150, "ABC", null, ABC, false);
+        else add(20, 759, 180, 150, modeLabel, null, modeCode, false);
         add(212, 759, 146, 150, "", ",", EMOJI, false);
-        add(368, 759, 126, 150, sinhala ? "EN" : "සි", null, LANG, true);
-        add(512, 759, 557, 150, sinhala ? "සිංහල" : "ENGLISH", null, SPACE, true);
+        add(368, 759, 126, 150, BADGE[nextLayout()], null, LANG, true);
+        add(512, 759, 557, 150, page == SEARCH_PAGE ? "🔍 " + shownQuery() : NAME[layout], null, SPACE, true);
         add(1085, 759, 140, 150, ".", "…", PERIOD, false);
         add(1234, 759, 196, 150, "", null, ENTER, false);
     }
@@ -178,16 +290,47 @@ public class KeyboardView extends View {
         bottomRow("ABC", ABC);
     }
 
+    private void buildNumpad() {
+        String[][] n = {{"1","2","3","-"}, {"4","5","6","+"}, {"7","8","9",""}, {"*","0","#","."}};
+        for (int r = 0; r < 4; r++)
+            for (int i = 0; i < 4; i++)
+                if (!n[r][i].isEmpty()) add(9 + i * 288, 176 + r * 152, 270, 134, n[r][i], null, 0, true);
+        add(873, 480, 270, 134, "", null, DELETE, true);
+        add(1161, 176, 270, 134, "ABC", null, ABC, false);
+        add(1161, 328, 270, 134, "?123", null, SYMBOLS, false);
+        add(1161, 480, 270, 134, ",", null, 0, false);
+        add(1161, 632, 270, 134, "", null, ENTER, true);
+    }
+
     private void buildEmoji() {
-        String[] group = emoji[emojiGroup];
+        String[] group = Emoji.group(emojiGroup);
         for (int i = emojiScroll * 8; i < group.length && i < (emojiScroll + 4) * 8; i++) {
             int n = i - emojiScroll * 8;
             add(n % 8 * 180, 160 + n / 8 * 147, 180, 147, group[i], null, 0, false);
         }
-        add(0, 759, 180, 150, "ABC", null, ABC, false);
-        for (int i = 0; i < EMOJI_TABS.length; i++)
-            add(180 + i * 180, 759, 180, 150, EMOJI_TABS[i], null, 100 + i, false);
-        add(1260, 759, 180, 150, "", null, DELETE, false);
+        float w = W / 13;
+        add(0, 759, w, 150, "ABC", null, ABC, false);
+        add(w, 759, w, 150, "🔍", null, FIND, false);
+        for (int i = 0; i < Emoji.TABS.length; i++)
+            add((i + 2) * w, 759, w, 150, Emoji.TABS[i], null, TAB + i, false);
+        add(12 * w, 759, w, 150, "", null, DELETE, false);
+    }
+
+    private List<String> clips = new ArrayList<>();
+
+    private void buildClips() {
+        clips = Clips.all();
+        for (int i = clipScroll; i < clips.size() && i < clipScroll + 4; i++) {
+            float y = 170 + (i - clipScroll) * 145;
+            String one = clips.get(i).replace('\n', ' ').trim();
+            if (one.length() > 36) one = one.substring(0, Character.isHighSurrogate(one.charAt(35)) ? 35 : 36) + "…";
+            add(9, y, 1232, 130, one, null, CLIP + i, true);
+            add(1259, y, 172, 130, Clips.isPinned(clips.get(i)) ? "★" : "☆", null, PIN + i, true);
+        }
+        if (clips.isEmpty()) add(9, 330, 1422, 150, "Nothing copied yet", null, -1, false);
+        add(20, 759, 220, 150, "ABC", null, ABC, false);
+        add(512, 759, 557, 150, "Clear history", null, CLIP_CLEAR, true);
+        add(1234, 759, 196, 150, "", null, ENTER, false);
     }
 
     private void buildEdit() {
@@ -238,17 +381,18 @@ public class KeyboardView extends View {
         boolean pressed = k == down;
         float cx = k.r.centerX(), cy = k.r.centerY();
         if (k.cap) {
+            RectF r = new RectF(k.r.left + gapX, k.r.top + gapY, k.r.right - gapX, k.r.bottom - gapY);
             fill.setShader(null);
             fill.setColor(SHADOW);
-            RectF s = new RectF(k.r.left, k.r.top + 6, k.r.right, k.r.bottom + 6);
+            RectF s = new RectF(r.left, r.top + 6, r.right, r.bottom + 6);
             c.drawRoundRect(s, 34, 34, fill);
             fill.setColor(pressed ? KEY_DOWN : 0xFFFFFFFF);
-            if (!pressed) fill.setShader(new LinearGradient(0, k.r.top, 0, k.r.bottom,
+            if (!pressed) fill.setShader(new LinearGradient(0, r.top, 0, r.bottom,
                     KEY_TOP, KEY_BOTTOM, Shader.TileMode.CLAMP));
-            c.drawRoundRect(k.r, 34, 34, fill);
+            c.drawRoundRect(r, 34, 34, fill);
             fill.setShader(null);
         } else if (pressed) {
-            fill.setColor(0xFF4A4A4A);
+            fill.setColor(KEY_DOWN);
             c.drawRoundRect(k.r, 34, 34, fill);
         }
 
@@ -257,25 +401,26 @@ public class KeyboardView extends View {
         line.setColor(FG);
         line.setStrokeWidth(8);
 
-        if (k.code >= T_HIDE && k.code <= T_MIC) { drawTool(c, k.code, cx, 80); return; }
+        if (k.code >= T_HIDE && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
 
-        switch (k.code) {
+        switch (k.code == SYMBOLS && !k.label.equals("#") ? 0 : k.code) {
             case SHIFT: {
                 if (shift == 2) line.setColor(ACCENT);
                 if (shift == 1) line.setStrokeWidth(14);
-                poly(c, 82, 643, 107, 618, 132, 643);
-                poly(c, 107, 620, 107, 670);
-                if (shift == 2) poly(c, 82, 686, 132, 686);
+                float x = layout == WIJESEKARA ? cx : 107;
+                poly(c, x - 25, 643, x, 618, x + 25, 643);
+                poly(c, x, 620, x, 670);
+                if (shift == 2) poly(c, x - 25, 686, x + 25, 686);
                 break;
             }
             case DELETE: {
-                float x = page == LETTERS || page == SYMBOL_PAGE ? 1330 : cx;
+                float x = cx;
                 poly(c, x - 2, cy - 25, x - 27, cy, x - 2, cy + 25);
                 poly(c, x - 25, cy, x + 25, cy);
                 break;
             }
             case ENTER:
-                poly(c, 1303, 835, 1320, 853, 1355, 818);
+                poly(c, cx - 29, cy - 1, cx - 12, cy + 17, cx + 23, cy - 18);
                 break;
             case EMOJI: {
                 line.setStrokeWidth(6);
@@ -300,14 +445,18 @@ public class KeyboardView extends View {
                 break;
             case LANG:
             case SPACE:
-                label(c, k.label, cx, 855, 58);
+                label(c, k.label, cx, cy + 21, 58);
                 break;
             default: {
-                boolean letter = page == LETTERS && k.code == 0;
+                boolean letter = (page == LETTERS || page == SEARCH_PAGE) && k.code == 0 && cy > 160;
+                if (k.code == SYMBOLS) letter = false;
                 String s = k.label;
-                if (letter && sinhala && shift == 0) s = s.toLowerCase();   // case changes the sound
-                float size = letter ? 88 : page == EMOJI_PAGE ? 88 : k.label.length() > 2 && page != SYMBOL_PAGE ? 54 : 70;
-                if (k.code >= 100 && k.code - 100 == emojiGroup) {
+                if (letter && layout == PHONETIC && shift == 0) s = s.toLowerCase();   // case changes the sound
+                float size = letter ? (layout == WIJESEKARA ? 72 : 88) : page == EMOJI_PAGE || cy < 160 && k.code == 0 ? 80
+                        : k.code >= CLIP && k.code < PIN ? 50 : k.code == LIGATURE ? (k.label.equals("ZWJ") ? 40 : 54)
+                        : k.label.length() > 2 && page != SYMBOL_PAGE ? 54 : 70;
+                if (page == EMOJI_PAGE && cy > 750) size = 60;
+                if (page == EMOJI_PAGE && k.code == TAB + emojiGroup) {
                     fill.setColor(ACCENT);
                     c.drawRect(k.r.left + 40, k.r.bottom - 12, k.r.right - 40, k.r.bottom - 4, fill);
                 }
@@ -404,8 +553,8 @@ public class KeyboardView extends View {
 
     private final Runnable longPress = () -> {
         if (down == null) return;
-        if (down.hint != null) KeyboardView.this.listener.onText(down.hint);
-        else if (down.code == SHIFT) { shift = 2; invalidate(); }
+        if (down.hint != null) { if (page == SEARCH_PAGE) return; KeyboardView.this.listener.onText(down.hint); }
+        else if (down.code == SHIFT) { shift = 2; build(); invalidate(); }
         else if (down.code == SPACE || down.code == LANG) KeyboardView.this.listener.onKey(-SPACE);   // keyboard picker
         else return;
         consumed = true;
@@ -440,7 +589,7 @@ public class KeyboardView extends View {
         consumed = false;
         if (down == null) return;
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if (down.code == DELETE || down.code >= E_LEFT && down.code <= E_DOWN) {
+        if (page != SEARCH_PAGE && (down.code == DELETE || down.code >= E_LEFT && down.code <= E_DOWN)) {
             listener.onKey(down.code);
             consumed = true;
             handler.postDelayed(repeat, 400);
@@ -457,19 +606,70 @@ public class KeyboardView extends View {
         invalidate();
         if (k == null || done) return;
         if (k.code == 0) {
-            if (page == LETTERS) {
+            if (page == SEARCH_PAGE) {
+                if (k.r.centerY() < 160) { Emoji.used(k.label); listener.onText(k.label); return; }
                 char c = k.label.charAt(0);
-                listener.onLetter(shift > 0 ? c : Character.toLowerCase(c));
+                query += layout == WIJESEKARA ? k.label
+                        : String.valueOf(shift > 0 ? c : Character.toLowerCase(c));
+                consumeShift();
+                searchChanged();
+            } else if (page == LETTERS) {
+                if (layout == WIJESEKARA) {
+                    for (char c : k.label.toCharArray()) listener.onLetter(c);
+                } else {
+                    char c = k.label.charAt(0);
+                    listener.onLetter(shift > 0 ? c : Character.toLowerCase(c));
+                }
             } else {
+                if (page == EMOJI_PAGE) Emoji.used(k.label);
                 listener.onText(k.label);
             }
         } else if (k.code == PAGE) {
             symbolPage ^= 1; build();
-        } else if (k.code >= 100) {
-            emojiGroup = k.code - 100; emojiScroll = 0; build();
-        } else {
+        } else if (k.code == LIGATURE) {
+            listener.onLigature(k.label.equals("ZWJ") ? "\u200D" : k.label);
+        } else if (k.code == SUGGEST) {
+            String s = suggestion;
+            setSuggestion(null);
+            listener.onSuggestion(s);
+        } else if (k.code == DISMISS) {
+            setSuggestion(null);
+        } else if (k.code == FIND) {
+            setPage(SEARCH_PAGE);
+        } else if (k.code == CLIP_CLEAR) {
+            Clips.clear(); clipScroll = 0; build();
+        } else if (k.code >= PIN) {
+            if (k.code - PIN < clips.size()) Clips.togglePin(clips.get(k.code - PIN));
+            build();
+        } else if (k.code >= CLIP) {
+            if (k.code - CLIP < clips.size()) listener.onClip(clips.get(k.code - CLIP));
+        } else if (k.code >= TAB) {
+            emojiGroup = k.code - TAB; emojiScroll = 0; build();
+        } else if (page == SEARCH_PAGE && k.code == DELETE) {
+            eraseQuery();
+        } else if (page == SEARCH_PAGE && k.code == SPACE) {
+            query += " "; searchChanged();
+        } else if (page == SEARCH_PAGE && k.code == ENTER) {
+            setPage(LETTERS);
+        } else if (k.code >= 0) {
             listener.onKey(k.code);
         }
+    }
+
+    private void eraseQuery() {
+        if (!query.isEmpty()) { query = query.substring(0, query.length() - 1); searchChanged(); }
+    }
+
+    /** The search words as shown: English as typed, otherwise converted to Sinhala. */
+    private String shownQuery() {
+        if (layout == WIJESEKARA) return Wijesekara.convert(query);
+        if (layout == PHONETIC && Emoji.search(query).isEmpty()) return Translit.convert(query);
+        return query;
+    }
+
+    private void searchChanged() {
+        build();
+        invalidate();
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -492,17 +692,19 @@ public class KeyboardView extends View {
                         lastX += steps * 45;
                         listener.onCursor(steps);
                     }
-                } else if (page == EMOJI_PAGE && y > 160 && y < 750) {
+                } else if ((page == EMOJI_PAGE || page == CLIP_PAGE) && y > 160 && y < 750) {
                     if (Math.abs(y - startY) > 50) {   // a swipe is not a tap
                         handler.removeCallbacks(longPress);
                         consumed = true;
                     }
-                    int rows = (int) ((down.r.centerY() - y) / 147);
-                    int max = Math.max(0, (emoji[emojiGroup].length + 7) / 8 - 4);
-                    int next = Math.max(0, Math.min(max, emojiScroll + rows));
-                    if (next != emojiScroll) {
+                    boolean em = page == EMOJI_PAGE;
+                    int rows = (int) ((down.r.centerY() - y) / (em ? 147 : 145));
+                    int max = Math.max(0, em ? (Emoji.group(emojiGroup).length + 7) / 8 - 4 : clips.size() - 4);
+                    int now = em ? emojiScroll : clipScroll;
+                    int next = Math.max(0, Math.min(max, now + rows));
+                    if (next != now) {
                         handler.removeCallbacks(longPress);
-                        emojiScroll = next;
+                        if (em) emojiScroll = next; else clipScroll = next;
                         consumed = true;
                         build();
                         down = find(x, y);

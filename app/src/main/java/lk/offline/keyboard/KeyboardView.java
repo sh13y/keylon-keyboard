@@ -2,6 +2,8 @@ package lk.offline.keyboard;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -11,8 +13,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.OverScroller;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +41,7 @@ public class KeyboardView extends View {
             T_HIDE = 20, T_LOCK = 21, T_TRANSLATE = 22, T_EDIT = 23, T_AUTOCAP = 24, T_CLIP = 25, T_MIC = 26,
             E_LEFT = 30, E_RIGHT = 31, E_UP = 32, E_DOWN = 33, E_HOME = 34, E_END = 35,
             E_ALL = 36, E_COPY = 37, E_CUT = 38, E_PASTE = 39,
-            LIGATURE = 40, SUGGEST = 41, DISMISS = 42, NUMPAD = 43, FIND = 44, CLIP_CLEAR = 45;
+            LIGATURE = 40, SUGGEST = 41, DISMISS = 42, NUMPAD = 43, FIND = 44, CLIP_CLEAR = 45, NUMBER = 46;
     private static final int TAB = 100, CLIP = 200, PIN = 300;
 
     public static final int PHONETIC = 0, WIJESEKARA = 1, ENGLISH = 2;
@@ -73,7 +77,20 @@ public class KeyboardView extends View {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Key> keys = new ArrayList<>();
 
-    private int page = LETTERS, symbolPage = 0, emojiGroup = 0, emojiScroll = 0;
+    private int page = LETTERS, symbolPage = 0, emojiGroup = 0;
+
+    // emoji page: one continuous, pixel-smooth list of all categories
+    private static final float GRID_TOP = 160, GRID_BOTTOM = 750, CELL_W = 180, CELL_H = 147, SECTION_GAP = 30;
+    private static final int GREEN = 0xFF25D366;
+    private final OverScroller scroller;
+    private final ColorMatrixColorFilter grey;
+    private VelocityTracker tracker;
+    private String[][] emojiGroups;        // snapshot, so recents don't jump while typing
+    private float[] sectionTop;
+    private float emojiY, maxEmojiY, gridStartY, gridLastY;
+    private int gridPointer = -1;
+    private boolean gridDragging;
+    private String gridPressed;
     private int shift = 0;                 // 0 off, 1 once, 2 caps lock
     private boolean manualShift;
     private long lastShiftTap;
@@ -108,6 +125,10 @@ public class KeyboardView extends View {
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
         text.setTextAlign(Paint.Align.CENTER);
+        scroller = new OverScroller(context);
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(0);
+        grey = new ColorMatrixColorFilter(m);
         setTheme(0);
         layouts.add(PHONETIC);
         layouts.add(ENGLISH);
@@ -139,7 +160,8 @@ public class KeyboardView extends View {
         cancelTouch();
         page = p;
         symbolPage = 0;
-        emojiScroll = 0;
+        resetGrid();
+        emojiGroups = null;
         clipScroll = 0;
         query = "";
         suggestion = null;
@@ -232,8 +254,10 @@ public class KeyboardView extends View {
 
     private void buildTopBar() {
         if (page == EMOJI_PAGE) {
-            add(20, 20, 1110, 125, "Emoji", null, -1, false);
-            add(1150, 0, 270, 160, "🔍", null, FIND, false);
+            add(0, 0, 130, 150, "🔍", null, FIND, false);
+            float w = (W - 130) / Emoji.TABS.length;
+            for (int i = 0; i < Emoji.TABS.length; i++)
+                add(130 + i * w, 0, w, 150, Emoji.TABS[i], null, TAB + i, false);
         } else if (page == SEARCH_PAGE) {
             List<String> found = Emoji.search(shownQuery());
             if (found.isEmpty()) add(20, 20, 1400, 125, "Type to search emoji", null, -1, false);
@@ -246,9 +270,9 @@ public class KeyboardView extends View {
                 add(6 + i * 110, 20, 102, 125, LIGATURES[i], null, LIGATURE, true);
             add(1326, 20, 108, 125, "✕", null, T_AUTOCAP, false);
         } else {
-            int[] tools = {T_HIDE, T_LOCK, T_TRANSLATE, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
-            float[] tx = {98, 305, 513, 719, 926, 1133, 1340};
-            for (int i = 0; i < tools.length; i++) add(tx[i] - 100, 0, 200, 160, "", null, tools[i], false);
+            add(4, 10, 156, 138, "", null, T_CLIP, true);
+            for (int i = 0; i < 10; i++)
+                add(170 + i * 127, 10, 119, 138, String.valueOf((i + 1) % 10), null, NUMBER, true);
         }
     }
 
@@ -335,16 +359,29 @@ public class KeyboardView extends View {
     }
 
     private void buildEmoji() {
-        String[] group = Emoji.group(emojiGroup);
-        for (int i = emojiScroll * 8; i < group.length && i < (emojiScroll + 4) * 8; i++) {
-            int n = i - emojiScroll * 8;
-            add(n % 8 * 180, 160 + n / 8 * 147, 180, 147, group[i], null, 0, false);
+        if (emojiGroups == null) loadEmoji();
+        add(20, 759, 220, 150, "ABC", null, ABC, false);
+        add(400, 772, 640, 124, "", null, SPACE, true);
+        add(1200, 759, 220, 150, "", null, DELETE, false);
+    }
+
+    private void loadEmoji() {
+        int n = Emoji.TABS.length;
+        emojiGroups = new String[n][];
+        sectionTop = new float[n];
+        float y = 0;
+        emojiGroup = -1;
+        for (int g = 0; g < n; g++) {
+            emojiGroups[g] = Emoji.group(g).clone();
+            sectionTop[g] = y;
+            int rows = (emojiGroups[g].length + 7) / 8;
+            if (rows > 0) {
+                y += rows * CELL_H + SECTION_GAP;
+                if (emojiGroup < 0) emojiGroup = g;
+            }
         }
-        float w = W / 12;
-        add(0, 759, w, 150, "ABC", null, ABC, false);
-        for (int i = 0; i < Emoji.TABS.length; i++)
-            add((i + 1) * w, 759, w, 150, Emoji.TABS[i], null, TAB + i, false);
-        add(11 * w, 759, w, 150, "", null, DELETE, false);
+        maxEmojiY = Math.max(0, y - SECTION_GAP - (GRID_BOTTOM - GRID_TOP));
+        emojiY = 0;
     }
 
     private List<String> clips = new ArrayList<>();
@@ -404,6 +441,7 @@ public class KeyboardView extends View {
         canvas.drawColor(BG);
         canvas.save();
         canvas.scale(sx, sy);
+        if (page == EMOJI_PAGE) drawEmojiGrid(canvas);
         for (Key k : keys) draw(canvas, k);
         canvas.restore();
     }
@@ -432,10 +470,25 @@ public class KeyboardView extends View {
         line.setColor(FG);
         line.setStrokeWidth(8);
 
-        if (k.code >= T_HIDE && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
+        if (k.code == T_CLIP) { drawClipboard(c, cx, cy); return; }
 
         if (page == EMOJI_PAGE && k.code == FIND) {
-            label(c, k.label, cx, cy + 25, 72);
+            text.setColorFilter(grey);
+            label(c, k.label, cx, cy + 20, 60);
+            text.setColorFilter(null);
+            return;
+        }
+
+        if (page == EMOJI_PAGE && k.code >= TAB && k.code < TAB + Emoji.TABS.length) {
+            boolean active = k.code == TAB + emojiGroup;
+            if (!active) { text.setColorFilter(grey); text.setAlpha(150); }
+            label(c, k.label, cx, cy + 20, 60);
+            text.setColorFilter(null);
+            text.setAlpha(255);
+            if (active) {
+                fill.setColor(GREEN);
+                c.drawRoundRect(new RectF(k.r.left + 16, 148, k.r.right - 16, 156), 4, 4, fill);
+            }
             return;
         }
 
@@ -488,19 +541,9 @@ public class KeyboardView extends View {
                 if (k.code == SYMBOLS) letter = false;
                 String s = k.label;
                 if (letter && layout == PHONETIC && shift == 0) s = s.toLowerCase();   // case changes the sound
-                float size = letter ? (layout == WIJESEKARA ? 72 : 88) : page == EMOJI_PAGE || cy < 160 && k.code == 0 ? 80
+                float size = letter ? (layout == WIJESEKARA ? 72 : 88) : cy < 160 && k.code == 0 ? 80
                         : k.code >= CLIP && k.code < PIN ? 50 : k.code == LIGATURE ? (k.label.equals("ZWJ") ? 40 : 54)
                         : k.label.length() > 2 && page != SYMBOL_PAGE ? 54 : 70;
-                if (page == EMOJI_PAGE && cy > 750) size = 60;
-                if (page == EMOJI_PAGE && k.code >= TAB && k.code < TAB + Emoji.TABS.length
-                        && k.code == TAB + emojiGroup) {
-                    fill.setColor(0x334FC3F7);
-                    c.drawRoundRect(new RectF(k.r.left + 12, k.r.top + 16,
-                            k.r.right - 12, k.r.bottom - 16), 28, 28, fill);
-                    fill.setColor(ACCENT);
-                    c.drawRoundRect(new RectF(k.r.left + 36, k.r.bottom - 10,
-                            k.r.right - 36, k.r.bottom - 4), 3, 3, fill);
-                }
                 label(c, s, cx, cy + size * 0.36f, size);
                 if (k.hint != null) label(c, k.hint, k.r.right - 27, k.r.top + 41, 42);
             }
@@ -519,66 +562,142 @@ public class KeyboardView extends View {
         c.drawPath(path, line);
     }
 
-    private void drawTool(Canvas c, int code, float x, float y) {
-        line.setStrokeWidth(9);
-        switch (code) {
-            case T_HIDE:
-                c.drawArc(new RectF(x - 27, y - 27, x + 27, y + 27), 180, 295, false, line);
-                line.setStrokeWidth(13);
-                poly(c, x + 2, y - 5, x - 10, y + 25);
-                break;
-            case T_LOCK:
-                c.drawArc(new RectF(x - 13, y - 29, x + 13, y - 1), 180, 180, false, line);
-                poly(c, x - 13, y - 15, x - 13, y - 6);
-                poly(c, x + 13, y - 15, x + 13, y - 6);
-                c.drawRoundRect(new RectF(x - 25, y - 11, x + 25, y + 32), 8, 8, fill);
-                fill.setColor(BG);
-                c.drawCircle(x, y + 11, 6, fill);
-                break;
-            case T_TRANSLATE:
-                line.setStrokeWidth(6);
-                poly(c, x - 30, y - 20, x + 10, y - 20);
-                poly(c, x - 10, y - 28, x - 10, y - 20);
-                poly(c, x + 1, y - 20, x - 8, y - 2, x - 25, y + 15);
-                poly(c, x - 18, y - 9, x - 8, y + 3, x, y + 9);
-                line.setStrokeWidth(7);
-                poly(c, x + 2, y + 27, x + 17, y - 6, x + 30, y + 27);
-                poly(c, x + 8, y + 15, x + 25, y + 15);
-                break;
-            case T_EDIT: {
-                Path p = new Path();
-                p.moveTo(x - 24, y + 13); p.lineTo(x - 24, y - 2); p.lineTo(x + 10, y - 31);
-                p.lineTo(x + 24, y - 17); p.lineTo(x - 9, y + 13); p.close();
-                c.drawPath(p, fill);
-                fill.setColor(BG);
-                c.drawCircle(x + 9, y - 17, 4, fill);
-                poly(c, x - 23, y + 27, x + 23, y + 27);
-                break;
+    private void drawClipboard(Canvas c, float x, float y) {
+        c.drawRoundRect(new RectF(x - 29, y - 26, x + 29, y + 32), 7, 7, fill);
+        c.drawCircle(x, y - 24, 9, fill);
+        line.setColor(KEY_BOTTOM);
+        line.setStrokeWidth(6);
+        poly(c, x - 13, y - 9, x + 13, y - 9);
+        poly(c, x - 13, y + 4, x + 13, y + 4);
+        poly(c, x - 13, y + 17, x + 2, y + 17);
+    }
+
+    // ---- emoji grid ----
+
+    private void drawEmojiGrid(Canvas c) {
+        c.save();
+        c.clipRect(0, GRID_TOP, W, GRID_BOTTOM);
+        text.setColor(FG);
+        text.setTextSize(88);
+        for (int g = 0; g < emojiGroups.length; g++) {
+            float top = GRID_TOP + sectionTop[g] - emojiY;
+            String[] group = emojiGroups[g];
+            for (int i = 0; i < group.length; i++) {
+                float y = top + i / 8 * CELL_H;
+                if (y + CELL_H < GRID_TOP || y > GRID_BOTTOM) continue;
+                float x = i % 8 * CELL_W;
+                if (group[i] == gridPressed) {
+                    fill.setColor(KEY_DOWN);
+                    c.drawRoundRect(new RectF(x + 12, y + 6, x + CELL_W - 12, y + CELL_H - 6), 30, 30, fill);
+                }
+                c.drawText(group[i], x + CELL_W / 2, y + CELL_H / 2 + 31, text);
             }
-            case T_AUTOCAP:
-                fill.setColor(autoCap ? FG : 0xFF777777);
-                c.drawCircle(x, y, 32, fill);
-                line.setColor(BG);
-                line.setStrokeWidth(7);
-                poly(c, x - 13, y + 14, x, y - 16, x + 13, y + 14);
-                poly(c, x - 7, y + 4, x + 7, y + 4);
-                break;
-            case T_CLIP:
-                c.drawRoundRect(new RectF(x - 29, y - 26, x + 29, y + 32), 7, 7, fill);
-                c.drawCircle(x, y - 24, 9, fill);
-                line.setColor(BG);
-                line.setStrokeWidth(6);
-                poly(c, x - 13, y - 9, x + 13, y - 9);
-                poly(c, x - 13, y + 4, x + 13, y + 4);
-                poly(c, x - 13, y + 17, x + 2, y + 17);
-                break;
-            case T_MIC:
-                c.drawRoundRect(new RectF(x - 10, y - 32, x + 10, y + 8), 10, 10, fill);
-                line.setStrokeWidth(6);
-                c.drawArc(new RectF(x - 20, y - 22, x + 20, y + 18), 10, 160, false, line);
-                poly(c, x, y + 19, x, y + 29);
-                break;
         }
+        c.restore();
+    }
+
+    private String emojiAt(float x, float y) {
+        float inList = y - GRID_TOP + emojiY;
+        for (int g = 0; g < emojiGroups.length; g++) {
+            float local = inList - sectionTop[g];
+            if (local < 0) continue;
+            int i = (int) (local / CELL_H) * 8 + Math.min(7, Math.max(0, (int) (x / CELL_W)));
+            if (local < (emojiGroups[g].length + 7) / 8 * CELL_H)
+                return i < emojiGroups[g].length ? emojiGroups[g][i] : null;
+        }
+        return null;
+    }
+
+    private void scrollEmoji(float y) {
+        emojiY = Math.max(0, Math.min(maxEmojiY, y));
+        for (int g = 0; g < emojiGroups.length; g++)          // highlight the category in view
+            if (emojiGroups[g].length > 0 && sectionTop[g] <= emojiY + CELL_H / 2) emojiGroup = g;
+        invalidate();
+    }
+
+    @Override public void computeScroll() {
+        if (page == EMOJI_PAGE && scroller.computeScrollOffset()) {
+            scrollEmoji(scroller.getCurrY());
+            postInvalidateOnAnimation();
+        }
+    }
+
+    private void finishGridTap() {
+        String emoji = gridPressed;
+        endGrid();
+        if (emoji != null) {
+            Emoji.used(emoji);
+            listener.onText(emoji);
+        }
+    }
+
+    private void endGrid() {
+        gridPointer = -1;
+        gridPressed = null;
+        gridDragging = false;
+        if (tracker != null) { tracker.recycle(); tracker = null; }
+        invalidate();
+    }
+
+    private void resetGrid() {
+        scroller.forceFinished(true);
+        endGrid();
+    }
+
+    /** Returns true if the event belonged to the emoji list (tap, drag or fling). */
+    private boolean gridTouch(MotionEvent e) {
+        if (page != EMOJI_PAGE) return false;
+        int i = e.getActionIndex();
+        if (tracker != null) tracker.addMovement(e);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                float x = e.getX(i) / sx, y = e.getY(i) / sy;
+                if (y < GRID_TOP || y >= GRID_BOTTOM) { finishGridTap(); return false; }
+                if (down != null) release();
+                if (page != EMOJI_PAGE) return true;
+                finishGridTap();
+                boolean moving = !scroller.isFinished();       // a touch only stops a fling
+                scroller.forceFinished(true);
+                gridPointer = e.getPointerId(i);
+                gridStartY = gridLastY = y;
+                gridPressed = moving ? null : emojiAt(x, y);
+                tracker = VelocityTracker.obtain();
+                tracker.addMovement(e);
+                invalidate();
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                int p = e.findPointerIndex(gridPointer);
+                if (p < 0) return false;
+                float y = e.getY(p) / sy;
+                if (!gridDragging && Math.abs(y - gridStartY) > 30) {
+                    gridDragging = true;
+                    gridPressed = null;
+                }
+                if (gridDragging) scrollEmoji(emojiY + gridLastY - y);
+                gridLastY = y;
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (e.getPointerId(i) != gridPointer) return false;
+                if (gridDragging && tracker != null) {
+                    tracker.computeCurrentVelocity(1000);
+                    int v = (int) (-tracker.getYVelocity(gridPointer) / sy);
+                    scroller.fling(0, (int) emojiY, 0, v, 0, 0, 0, (int) maxEmojiY);
+                    endGrid();
+                    postInvalidateOnAnimation();
+                } else {
+                    if (gridPressed != null) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    finishGridTap();
+                }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                resetGrid();
+                return false;
+        }
+        return false;
     }
 
     // ---- touch ----
@@ -645,7 +764,9 @@ public class KeyboardView extends View {
         cancelTouch();
         invalidate();
         if (k == null || done) return;
-        if (k.code == 0) {
+        if (k.code == NUMBER) {
+            listener.onText(k.label);
+        } else if (k.code == 0) {
             if (page == SEARCH_PAGE) {
                 if (k.r.centerY() < 160) { Emoji.used(k.label); listener.onText(k.label); return; }
                 char c = k.label.charAt(0);
@@ -661,7 +782,6 @@ public class KeyboardView extends View {
                     listener.onLetter(shift > 0 ? c : Character.toLowerCase(c));
                 }
             } else {
-                if (page == EMOJI_PAGE) Emoji.used(k.label);
                 listener.onText(k.label);
             }
         } else if (k.code == PAGE) {
@@ -684,7 +804,13 @@ public class KeyboardView extends View {
         } else if (k.code >= CLIP) {
             if (k.code - CLIP < clips.size()) listener.onClip(clips.get(k.code - CLIP));
         } else if (k.code >= TAB) {
-            emojiGroup = k.code - TAB; emojiScroll = 0; build();
+            int g = k.code - TAB;
+            if (emojiGroups[g].length > 0) {
+                scroller.forceFinished(true);
+                emojiGroup = g;
+                emojiY = Math.min(maxEmojiY, sectionTop[g]);
+                invalidate();
+            }
         } else if (page == SEARCH_PAGE && k.code == DELETE) {
             eraseQuery();
         } else if (page == SEARCH_PAGE && k.code == SPACE) {
@@ -713,6 +839,7 @@ public class KeyboardView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (gridTouch(e)) return true;
         int i = e.getActionIndex();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -732,19 +859,17 @@ public class KeyboardView extends View {
                         lastX += steps * 45;
                         listener.onCursor(steps);
                     }
-                } else if ((page == EMOJI_PAGE || page == CLIP_PAGE) && y > 160 && y < 750) {
+                } else if (page == CLIP_PAGE && y > 160 && y < 750) {
                     if (Math.abs(y - startY) > 50) {   // a swipe is not a tap
                         handler.removeCallbacks(longPress);
                         consumed = true;
                     }
-                    boolean em = page == EMOJI_PAGE;
-                    int rows = (int) ((down.r.centerY() - y) / (em ? 147 : 145));
-                    int max = Math.max(0, em ? (Emoji.group(emojiGroup).length + 7) / 8 - 4 : clips.size() - 4);
-                    int now = em ? emojiScroll : clipScroll;
-                    int next = Math.max(0, Math.min(max, now + rows));
-                    if (next != now) {
+                    int rows = (int) ((down.r.centerY() - y) / 145);
+                    int max = Math.max(0, clips.size() - 4);
+                    int next = Math.max(0, Math.min(max, clipScroll + rows));
+                    if (next != clipScroll) {
                         handler.removeCallbacks(longPress);
-                        if (em) emojiScroll = next; else clipScroll = next;
+                        clipScroll = next;
                         consumed = true;
                         build();
                         down = find(x, y);
@@ -767,6 +892,7 @@ public class KeyboardView extends View {
 
     @Override protected void onDetachedFromWindow() {
         cancelTouch();
+        resetGrid();
         super.onDetachedFromWindow();
     }
 }

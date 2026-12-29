@@ -1,8 +1,13 @@
-name: Build APK
+name: Build and release APK
 
 on:
   push:
+    branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,11 +24,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Add the KEYSTORE_BASE64 and KEYSTORE_PASSWORD repository secrets first"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keylon.jks"
+
       - name: Build
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/keylon.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: keyboard-apk
-          path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$((100 + GITHUB_RUN_NUMBER))
+          cp app/build/outputs/apk/release/app-release.apk keylon.apk
+          git log -1 --pretty=%s > notes.txt
+          gh release create "v$VERSION" keylon.apk --target "$GITHUB_SHA" --title "Keylon build $VERSION" --notes-file notes.txt

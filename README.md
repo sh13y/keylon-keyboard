@@ -28,11 +28,11 @@ I made this for myself. You're welcome to use it, but remember that customer sup
 
 Your messages are none of my business. I have my own problems.
 
-- **No internet permission.** The app can't phone home. It doesn't even have a phone.
+- **Internet is used for one thing:** checking this repo for updates and downloading them. All of that lives in `Updater.java`, which never sees what you type. You can switch off the daily check.
 - **No analytics, no tracking, no ads.**
-- **Typed text is never saved.**
+- **Typed text is never saved or sent.**
 - **Clipboard history and pins live in memory only**, and vanish when Android stops the keyboard.
-- **Only your settings are saved** (layouts, theme, key spacing).
+- **Only your settings are saved** (layouts, theme, key spacing, update check).
 
 The mic button hands you over to your phone's voice keyboard. That one has its own rules, and I can't vouch for its manners.
 
@@ -56,24 +56,21 @@ Type it how you'd text it: `ammaa` → අම්මා, `oyaata` → ඔයා�
 
 **Wijesekara users:** you already know what you're doing. Type ෙ before the consonant, as usual. ඤ and ඥ are on the first key of the third row.
 
-## 🛠️ Build the APK
+## 🛠️ Build and update
 
-No powerful computer needed. GitHub does the heavy lifting.
+1. Once only: add the repository secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` (Settings → Secrets and variables → Actions).
+2. Push a change to `main`. GitHub builds the APK and publishes it under **Releases**.
+3. First install: download `keylon.apk` from Releases.
+4. Open Keylon, tap **Enable keyboard**, then **Choose keyboard**.
 
-1. Upload `SinhalaKeyboard.zip` to this repo (leave it zipped).
-2. Create `.github/workflows/build.yml` and paste in the build file.
-3. Open the **Actions** tab and wait for the green tick. Stare at it if it helps.
-4. Download **keyboard-apk**, unzip it and install `app-release.apk`.
-5. Open Keylon, tap **Enable keyboard**, then **Choose keyboard**.
+After that the app tells you when a new build is out. Tap the notification, then **Download and install**. Android asks you to confirm, because even your own app needs a chaperone.
 
-Android will warn you that a keyboard might collect what you type. It says that about every keyboard you install. It's not personal.
-
-**Updating?** Uninstall the old version first. Each build is signed with a fresh debug key, and Android doesn't like surprises.
+Never commit the signing key. Lose it and you'll be uninstalling and starting over.
 
 ## 🙈 Things it doesn't do (yet)
 
 - No autocorrect or word suggestions. Your spelling mistakes are fully your own work.
-- No translation or currency conversion, because those need the internet.
+- No translation or currency conversion. Your words stay on your phone.
 - No subscription. This one is staying that way.
 
 ## 🐛 Found a bug?

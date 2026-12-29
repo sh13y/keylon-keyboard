@@ -16,7 +16,7 @@ import android.view.inputmethod.InputMethodSubtype;
 import android.widget.Toast;
 
 /**
- * Privacy: no network permission and no logging. Typed and copied text is held in memory only;
+ * Privacy: no logging, and this class never touches the network (only Updater does). Typed and copied text is held in memory only;
  * the only thing saved to disk is the settings you choose.
  */
 public class KeyboardService extends InputMethodService implements KeyboardView.Listener {
@@ -29,6 +29,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
 
     @Override public void onCreate() {
         super.onCreate();
+        Updater.schedule(this);      // the daily check survives a phone restart
         ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipListener);
     }
 
@@ -257,7 +258,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
             case KeyboardView.LANG:
             case KeyboardView.T_TRANSLATE: finishWord(); view.toggleLanguage(); break;
             case KeyboardView.T_HIDE: finishWord(); requestHideSelf(0); break;
-            case KeyboardView.T_LOCK: toast("Offline: no internet permission. Typed and copied text is never saved"); break;
+            case KeyboardView.T_LOCK: toast("Typed and copied text is never saved or sent. Internet is only for app updates"); break;
             case KeyboardView.T_EDIT:
                 finishWord();
                 view.setPage(view.page() == KeyboardView.EDIT_PAGE ? KeyboardView.LETTERS : KeyboardView.EDIT_PAGE);

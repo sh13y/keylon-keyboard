@@ -1,0 +1,5 @@
+*.jks
+*.keystore
+*SECRET*
+build/
+.gradle/

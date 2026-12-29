@@ -76,6 +76,7 @@ public class KeyboardView extends View {
     private int page = LETTERS, symbolPage = 0, emojiGroup = 0, emojiScroll = 0;
     private int shift = 0;                 // 0 off, 1 once, 2 caps lock
     private boolean manualShift;
+    private long lastShiftTap;
     private boolean autoCap = true, ligatures = false, numericField = false;
     private int layout = ENGLISH;
     private final List<Integer> layouts = new ArrayList<>();
@@ -171,8 +172,33 @@ public class KeyboardView extends View {
     public boolean autoCap() { return autoCap; }
     public void toggleAutoCap() { autoCap = !autoCap; if (!autoCap && shift == 1) shift = 0; invalidate(); }
     public boolean shifted() { return shift > 0; }
-    public void cycleShift() { shift = (shift + 1) % 3; manualShift = shift != 0; build(); invalidate(); }
-    public void consumeShift() { manualShift = false; if (shift == 1) { shift = 0; build(); invalidate(); } }
+    public void cycleShift() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (shift == 2) {
+            shift = 0;
+            manualShift = false;
+            lastShiftTap = 0;
+        } else if (shift == 1 && manualShift) {
+            if (now - lastShiftTap <= 400) {
+                shift = 2;
+            } else {
+                shift = 0;
+                manualShift = false;
+                lastShiftTap = 0;
+            }
+        } else {
+            shift = 1;
+            manualShift = true;
+            lastShiftTap = now;
+        }
+        build();
+        invalidate();
+    }
+    public void consumeShift() {
+        manualShift = false;
+        lastShiftTap = 0;
+        if (shift == 1) { shift = 0; build(); invalidate(); }
+    }
     public void setAutoShift(boolean on) {
         if (!manualShift && shift != 2 && shift != (on ? 1 : 0)) { shift = on ? 1 : 0; invalidate(); }
     }
@@ -205,7 +231,10 @@ public class KeyboardView extends View {
     };
 
     private void buildTopBar() {
-        if (page == SEARCH_PAGE) {
+        if (page == EMOJI_PAGE) {
+            add(20, 20, 1110, 125, "Emoji", null, -1, false);
+            add(1150, 0, 270, 160, "🔍", null, FIND, false);
+        } else if (page == SEARCH_PAGE) {
             List<String> found = Emoji.search(shownQuery());
             if (found.isEmpty()) add(20, 20, 1400, 125, "Type to search emoji", null, -1, false);
             for (int i = 0; i < found.size() && i < 8; i++) add(i * 180, 0, 180, 160, found.get(i), null, 0, false);
@@ -311,12 +340,11 @@ public class KeyboardView extends View {
             int n = i - emojiScroll * 8;
             add(n % 8 * 180, 160 + n / 8 * 147, 180, 147, group[i], null, 0, false);
         }
-        float w = W / 13;
+        float w = W / 12;
         add(0, 759, w, 150, "ABC", null, ABC, false);
-        add(w, 759, w, 150, "🔍", null, FIND, false);
         for (int i = 0; i < Emoji.TABS.length; i++)
-            add((i + 2) * w, 759, w, 150, Emoji.TABS[i], null, TAB + i, false);
-        add(12 * w, 759, w, 150, "", null, DELETE, false);
+            add((i + 1) * w, 759, w, 150, Emoji.TABS[i], null, TAB + i, false);
+        add(11 * w, 759, w, 150, "", null, DELETE, false);
     }
 
     private List<String> clips = new ArrayList<>();
@@ -406,6 +434,11 @@ public class KeyboardView extends View {
 
         if (k.code >= T_HIDE && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
 
+        if (page == EMOJI_PAGE && k.code == FIND) {
+            label(c, k.label, cx, cy + 25, 72);
+            return;
+        }
+
         switch (k.code == SYMBOLS && !k.label.equals("#") ? 0 : k.code) {
             case SHIFT: {
                 if (shift == 2) line.setColor(ACCENT);
@@ -459,9 +492,14 @@ public class KeyboardView extends View {
                         : k.code >= CLIP && k.code < PIN ? 50 : k.code == LIGATURE ? (k.label.equals("ZWJ") ? 40 : 54)
                         : k.label.length() > 2 && page != SYMBOL_PAGE ? 54 : 70;
                 if (page == EMOJI_PAGE && cy > 750) size = 60;
-                if (page == EMOJI_PAGE && k.code == TAB + emojiGroup) {
+                if (page == EMOJI_PAGE && k.code >= TAB && k.code < TAB + Emoji.TABS.length
+                        && k.code == TAB + emojiGroup) {
+                    fill.setColor(0x334FC3F7);
+                    c.drawRoundRect(new RectF(k.r.left + 12, k.r.top + 16,
+                            k.r.right - 12, k.r.bottom - 16), 28, 28, fill);
                     fill.setColor(ACCENT);
-                    c.drawRect(k.r.left + 40, k.r.bottom - 12, k.r.right - 40, k.r.bottom - 4, fill);
+                    c.drawRoundRect(new RectF(k.r.left + 36, k.r.bottom - 10,
+                            k.r.right - 36, k.r.bottom - 4), 3, 3, fill);
                 }
                 label(c, s, cx, cy + size * 0.36f, size);
                 if (k.hint != null) label(c, k.hint, k.r.right - 27, k.r.top + 41, 42);
@@ -557,7 +595,6 @@ public class KeyboardView extends View {
     private final Runnable longPress = () -> {
         if (down == null) return;
         if (down.hint != null) { if (page == SEARCH_PAGE) return; KeyboardView.this.listener.onText(down.hint); }
-        else if (down.code == SHIFT) { shift = 2; build(); invalidate(); }
         else if (down.code == SPACE || down.code == LANG) KeyboardView.this.listener.onKey(-SPACE);   // keyboard picker
         else return;
         consumed = true;

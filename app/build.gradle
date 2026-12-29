@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'lk.offline.keyboard'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'lk.offline.keyboard'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.debug   // sideload only
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}

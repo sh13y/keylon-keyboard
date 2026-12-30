@@ -34,22 +34,25 @@ public class KeyboardView extends View {
         void onCursor(int steps);
         void onLigature(String text);
         void onSuggestion(String text);
+        void onWordSuggestion(String text);
         void onClip(String text);
     }
 
     public static final int SHIFT = 1, DELETE = 2, SYMBOLS = 3, EMOJI = 4, LANG = 5, SPACE = 6,
             PERIOD = 7, ENTER = 8, ABC = 9, PAGE = 10,
-            T_HIDE = 20, T_LOCK = 21, T_TRANSLATE = 22, T_EDIT = 23, T_AUTOCAP = 24, T_CLIP = 25, T_MIC = 26,
+            T_HOME = 20, T_LOCK = 21, T_EDIT = 23, T_AUTOCAP = 24, T_CLIP = 25, T_MIC = 26,
             E_LEFT = 30, E_RIGHT = 31, E_UP = 32, E_DOWN = 33, E_HOME = 34, E_END = 35,
             E_ALL = 36, E_COPY = 37, E_CUT = 38, E_PASTE = 39,
-            LIGATURE = 40, SUGGEST = 41, DISMISS = 42, NUMPAD = 43, FIND = 44, CLIP_CLEAR = 45, NUMBER = 46;
-    private static final int TAB = 100, CLIP = 200, PIN = 300;
+            LIGATURE = 40, SUGGEST = 41, DISMISS = 42, NUMPAD = 43, FIND = 44, CLIP_CLEAR = 45, NUMBER = 46,
+            WORD_SUGGEST = 47;
+    private static final int TAB = 100, CLIP = 200, PIN = 300, FONT_STYLE_BASE = 500;
 
     public static final int PHONETIC = 0, WIJESEKARA = 1, ENGLISH = 2;
     private static final String[] BADGE = {"සි", "විජේ", "EN"};
     private static final String[] NAME = {"සිංහල", "විජේසේකර", "ENGLISH"};
 
-    public static final int LETTERS = 0, SYMBOL_PAGE = 1, EMOJI_PAGE = 2, EDIT_PAGE = 3, NUM_PAGE = 4, CLIP_PAGE = 5, SEARCH_PAGE = 6;
+    public static final int LETTERS = 0, SYMBOL_PAGE = 1, EMOJI_PAGE = 2, EDIT_PAGE = 3, NUM_PAGE = 4,
+            CLIP_PAGE = 5, SEARCH_PAGE = 6, FONT_PAGE = 7;
 
     private static final float W = 1440f, H = 940f;
     private static final int ACCENT = 0xFF4FC3F7;
@@ -96,9 +99,11 @@ public class KeyboardView extends View {
     private int shift = 0;                 // 0 off, 1 once, 2 caps lock
     private boolean manualShift;
     private long lastShiftTap;
-    private boolean autoCap = true, ligatures = false, numericField = false, numberRow = false;
+    private boolean autoCap = true, ligatures = false, numericField = false, numberRow = false, incognito;
+    private int fontStyle;
     private int layout = ENGLISH;
     private final List<Integer> layouts = new ArrayList<>();
+    private List<String> wordSuggestions = new ArrayList<>();
     private String suggestion, query = "";
     private int clipScroll = 0;
     private float sx = 1, sy = 1;
@@ -154,6 +159,7 @@ public class KeyboardView extends View {
         gapX = p.getInt("gapX", 8) - 8;
         gapY = p.getInt("gapY", 8) - 8;
         numberRow = p.getBoolean("numberRow", false);
+        autoCap = p.getBoolean("autoCap", true);
         layouts.clear();
         if (p.getBoolean("phonetic", true)) layouts.add(PHONETIC);
         if (p.getBoolean("wijesekara", false)) layouts.add(WIJESEKARA);
@@ -200,7 +206,22 @@ public class KeyboardView extends View {
     public void refresh() { build(); invalidate(); }
     public String query() { return query; }
     public boolean autoCap() { return autoCap; }
-    public void toggleAutoCap() { autoCap = !autoCap; if (!autoCap && shift == 1) shift = 0; invalidate(); }
+    public void toggleAutoCap() {
+        autoCap = !autoCap;
+        if (!autoCap && shift == 1) shift = 0;
+        build();
+        invalidate();
+    }
+    public void setIncognito(boolean active) { incognito = active; invalidate(); }
+    public boolean incognito() { return incognito; }
+    public int fontStyle() { return fontStyle; }
+    public void setWordSuggestions(List<String> suggestions) {
+        List<String> next = suggestions == null ? new ArrayList<>() : new ArrayList<>(suggestions);
+        if (wordSuggestions.equals(next)) return;
+        wordSuggestions = next;
+        build();
+        invalidate();
+    }
     public boolean shifted() { return shift > 0; }
     public void cycleShift() {
         long now = android.os.SystemClock.uptimeMillis();
@@ -230,7 +251,11 @@ public class KeyboardView extends View {
         if (shift == 1) { shift = 0; build(); invalidate(); }
     }
     public void setAutoShift(boolean on) {
-        if (!manualShift && shift != 2 && shift != (on ? 1 : 0)) { shift = on ? 1 : 0; invalidate(); }
+        if (!manualShift && shift != 2 && shift != (on ? 1 : 0)) {
+            shift = on ? 1 : 0;
+            build();
+            invalidate();
+        }
     }
 
     // ---- layout ----
@@ -251,6 +276,7 @@ public class KeyboardView extends View {
         else if (page == EMOJI_PAGE) buildEmoji();
         else if (page == NUM_PAGE) buildNumpad();
         else if (page == CLIP_PAGE) buildClips();
+        else if (page == FONT_PAGE) buildFonts();
         else buildEdit();
     }
 
@@ -273,6 +299,12 @@ public class KeyboardView extends View {
         } else if (suggestion != null) {
             add(20, 20, 1200, 125, suggestion.trim(), null, SUGGEST, true);
             add(1240, 20, 180, 125, "✕", null, DISMISS, false);
+        } else if (page == FONT_PAGE) {
+            add(20, 20, 1400, 125, "English styles", null, -1, false);
+        } else if (page == LETTERS && !wordSuggestions.isEmpty() && !numberRow) {
+            float w = W / wordSuggestions.size();
+            for (int i = 0; i < wordSuggestions.size(); i++)
+                add(i * w + 8, 12, w - 16, 136, wordSuggestions.get(i), null, WORD_SUGGEST, true);
         } else if (ligatures && layout != ENGLISH) {
             for (int i = 0; i < LIGATURES.length; i++)
                 add(6 + i * 110, 20, 102, 125, LIGATURES[i], null, LIGATURE, true);
@@ -282,8 +314,8 @@ public class KeyboardView extends View {
             for (int i = 0; i < 10; i++)
                 add(170 + i * 127, 10, 119, 138, String.valueOf((i + 1) % 10), null, NUMBER, true);
         } else {
-            int[] tools = {T_HIDE, T_LOCK, T_TRANSLATE, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
-            float[] tx = {98, 305, 513, 719, 926, 1133, 1340};
+            int[] tools = {T_HOME, T_LOCK, T_EDIT, T_AUTOCAP, T_CLIP, T_MIC};
+            float[] tx = {120, 360, 600, 840, 1080, 1320};
             for (int i = 0; i < tools.length; i++) add(tx[i] - 100, 0, 200, 160, "", null, tools[i], false);
         }
     }
@@ -426,6 +458,17 @@ public class KeyboardView extends View {
         add(1234, 759, 196, 150, "", null, ENTER, false);
     }
 
+    private void buildFonts() {
+        for (int i = 0; i < EnglishFonts.count(); i++) {
+            int col = i % 3, row = i / 3;
+            add(8 + col * 480, 170 + row * 96, 464, 88, EnglishFonts.preview(i),
+                    EnglishFonts.name(i), FONT_STYLE_BASE + i, true);
+        }
+        add(20, 759, 220, 150, "ABC", null, ABC, false);
+        add(400, 759, 640, 150, EnglishFonts.name(fontStyle), null, -1, false);
+        add(1200, 759, 220, 150, "", null, DELETE, false);
+    }
+
     // ---- sizing ----
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -488,7 +531,7 @@ public class KeyboardView extends View {
         line.setColor(FG);
         line.setStrokeWidth(8);
 
-        if (k.code >= T_HIDE && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
+        if (k.code >= T_HOME && k.code <= T_MIC && !k.label.equals("✕")) { drawTool(c, k.code, cx, 80); return; }
 
         if (page == EMOJI_PAGE && k.code == FIND) {
             text.setColorFilter(grey);
@@ -583,28 +626,28 @@ public class KeyboardView extends View {
     private void drawTool(Canvas c, int code, float x, float y) {
         line.setStrokeWidth(9);
         switch (code) {
-            case T_HIDE:
-                c.drawArc(new RectF(x - 27, y - 27, x + 27, y + 27), 180, 295, false, line);
-                line.setStrokeWidth(13);
-                poly(c, x + 2, y - 5, x - 10, y + 25);
+            case T_HOME: {
+                Typeface previous = text.getTypeface();
+                text.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                label(c, "K", x, y + 22, 64);
+                text.setTypeface(previous);
                 break;
+            }
             case T_LOCK:
-                c.drawArc(new RectF(x - 13, y - 29, x + 13, y - 1), 180, 180, false, line);
-                poly(c, x - 13, y - 15, x - 13, y - 6);
-                poly(c, x + 13, y - 15, x + 13, y - 6);
+                line.setColor(incognito ? GREEN : FG);
+                fill.setColor(incognito ? GREEN : FG);
+                if (incognito) {
+                    c.drawArc(new RectF(x - 13, y - 29, x + 13, y - 1), 200, 140, false, line);
+                    poly(c, x - 13, y - 11, x - 13, y - 6);
+                    poly(c, x + 13, y - 24, x + 13, y - 18);
+                } else {
+                    c.drawArc(new RectF(x - 13, y - 29, x + 13, y - 1), 180, 180, false, line);
+                    poly(c, x - 13, y - 15, x - 13, y - 6);
+                    poly(c, x + 13, y - 15, x + 13, y - 6);
+                }
                 c.drawRoundRect(new RectF(x - 25, y - 11, x + 25, y + 32), 8, 8, fill);
                 fill.setColor(BG);
                 c.drawCircle(x, y + 11, 6, fill);
-                break;
-            case T_TRANSLATE:
-                line.setStrokeWidth(6);
-                poly(c, x - 30, y - 20, x + 10, y - 20);
-                poly(c, x - 10, y - 28, x - 10, y - 20);
-                poly(c, x + 1, y - 20, x - 8, y - 2, x - 25, y + 15);
-                poly(c, x - 18, y - 9, x - 8, y + 3, x, y + 9);
-                line.setStrokeWidth(7);
-                poly(c, x + 2, y + 27, x + 17, y - 6, x + 30, y + 27);
-                poly(c, x + 8, y + 15, x + 25, y + 15);
                 break;
             case T_EDIT: {
                 Path p = new Path();
@@ -617,12 +660,9 @@ public class KeyboardView extends View {
                 break;
             }
             case T_AUTOCAP:
-                fill.setColor(autoCap ? FG : 0xFF777777);
-                c.drawCircle(x, y, 32, fill);
-                line.setColor(BG);
-                line.setStrokeWidth(7);
-                poly(c, x - 13, y + 14, x, y - 16, x + 13, y + 14);
-                poly(c, x - 7, y + 4, x + 7, y + 4);
+                text.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+                label(c, "A", x, y + 18, 54);
+                text.setTypeface(null);
                 break;
             case T_CLIP:
                 c.drawRoundRect(new RectF(x - 29, y - 26, x + 29, y + 32), 7, 7, fill);
@@ -866,6 +906,11 @@ public class KeyboardView extends View {
             listener.onSuggestion(s);
         } else if (k.code == DISMISS) {
             setSuggestion(null);
+        } else if (k.code == WORD_SUGGEST) {
+            listener.onWordSuggestion(k.label);
+        } else if (k.code >= FONT_STYLE_BASE && k.code < FONT_STYLE_BASE + EnglishFonts.count()) {
+            fontStyle = k.code - FONT_STYLE_BASE;
+            setPage(LETTERS);
         } else if (k.code == FIND) {
             setPage(SEARCH_PAGE);
         } else if (k.code == CLIP_CLEAR) {

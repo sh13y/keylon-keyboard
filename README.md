@@ -23,6 +23,8 @@ I made this for myself. You're welcome to use it, but remember that customer sup
 - 🔢 **Number pad** that shows up by itself for OTPs and phone numbers
 - 🎨 **Themes:** Classic, Black, Light and Neon (for people who type in nightclubs)
 - ↔️ **Swipe on the space bar** to move the cursor, instead of poking the screen 14 times
+- 🔠 **English text styles:** choose Unicode bold, italic, script, monospace and other styles
+- 🧠 **Optional local word suggestions:** learn repeated words on-device; the lock button pauses learning
 
 ## 🔒 Privacy
 
@@ -30,9 +32,9 @@ Your messages are none of my business. I have my own problems.
 
 - **Internet is used for one thing:** checking this repo for updates and downloading them. All of that lives in `Updater.java`, which never sees what you type. You can switch off the daily check.
 - **No analytics, no tracking, no ads.**
-- **Typed text is never saved or sent.**
+- **Typed text is never sent by Keylon.** Word learning is off by default; if enabled, repeated words are saved on this device for suggestions. Incognito pauses learning, and password, email, URL, and numeric fields are never learned.
 - **Clipboard history and pins live in memory only**, and vanish when Android stops the keyboard.
-- **Only your settings are saved** (layouts, theme, key spacing, update check).
+- **Settings are saved**, and the optional learned-word list is saved only when word learning is enabled.
 
 The mic button hands you over to your phone's voice keyboard. That one has its own rules, and I can't vouch for its manners.
 
@@ -69,8 +71,9 @@ Never commit the signing key. Lose it and you'll be uninstalling and starting ov
 
 ## 🙈 Things it doesn't do (yet)
 
-- No autocorrect or word suggestions. Your spelling mistakes are fully your own work.
+- No autocorrect. Optional repeated-word suggestions are local and disabled by default.
 - No translation or currency conversion. Your words stay on your phone.
+- English styles use Unicode characters, so their appearance depends on the app and device; they do not change the target app's font.
 - No subscription. This one is staying that way.
 
 ## 🐛 Found a bug?

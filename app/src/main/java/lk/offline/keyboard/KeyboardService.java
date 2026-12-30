@@ -3,6 +3,8 @@ package lk.offline.keyboard;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.inputmethodservice.InputMethodService;
 import android.os.PersistableBundle;
 import android.text.InputType;
@@ -16,25 +18,29 @@ import android.view.inputmethod.InputMethodSubtype;
 import android.widget.Toast;
 
 /**
- * Privacy: no logging, and this class never touches the network (only Updater does). Typed and copied text is held in memory only;
- * the only thing saved to disk is the settings you choose.
+ * The keyboard never logs or sends typed text. Optional repeated-word learning is local and can be paused with incognito.
  */
 public class KeyboardService extends InputMethodService implements KeyboardView.Listener {
 
     private KeyboardView view;
     private final StringBuilder word = new StringBuilder();   // Singlish letters of the current word
-    private boolean password, noCompose;
+    private boolean password, noCompose, incognito;
 
     private final ClipboardManager.OnPrimaryClipChangedListener clipListener = this::remember;
+    private final SharedPreferences.OnSharedPreferenceChangeListener learningListener = (prefs, key) -> {
+        if (key != null && (key.equals("learnWords") || key.startsWith("learned."))) updateWordSuggestions();
+    };
 
     @Override public void onCreate() {
         super.onCreate();
         Updater.schedule(this);      // the daily check survives a phone restart
+        Prefs.get(this).registerOnSharedPreferenceChangeListener(learningListener);
         ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipListener);
     }
 
     @Override public void onDestroy() {
         ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipListener);
+        Prefs.get(this).unregisterOnSharedPreferenceChangeListener(learningListener);
         super.onDestroy();
     }
 
@@ -72,10 +78,12 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         boolean numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE
                 || cls == InputType.TYPE_CLASS_DATETIME;
         view.applySettings(Prefs.get(this));
+        view.setIncognito(incognito);
         view.setNumericField(numeric);
         view.setPage(numeric ? KeyboardView.NUM_PAGE : KeyboardView.LETTERS);
         remember();
         updateShift();
+        updateWordSuggestions();
     }
 
     @Override public void onFinishInput() {
@@ -90,6 +98,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         if (word.length() > 0 && (newStart != candidatesEnd || newEnd != candidatesEnd)) finishWord();
         updateShift();
         updateSuggestion();
+        updateWordSuggestions();
     }
 
     private boolean composing() { return view.sinhala() && !noCompose; }
@@ -104,6 +113,39 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         InputConnection ic = getCurrentInputConnection();
         CharSequence before = password || ic == null ? null : ic.getTextBeforeCursor(48, 0);
         view.setSuggestion(before == null ? null : Calc.suggest(before.toString()));
+    }
+
+    private boolean canLearnWords() {
+        return !incognito && !password && !noCompose && Prefs.get(this).getBoolean("learnWords", false);
+    }
+
+    private static String trailingWord(CharSequence text) {
+        if (text == null) return "";
+        int end = text.length();
+        int start = end;
+        while (start > 0) {
+            int cp = Character.codePointBefore(text, start);
+            int kind = Character.getType(cp);
+            if (!Character.isLetterOrDigit(cp) && kind != Character.NON_SPACING_MARK
+                    && kind != Character.COMBINING_SPACING_MARK) break;
+            start -= Character.charCount(cp);
+        }
+        return text.subSequence(start, end).toString();
+    }
+
+    private void updateWordSuggestions() {
+        if (view == null) return;
+        if (!canLearnWords()) {
+            view.setWordSuggestions(null);
+            return;
+        }
+        InputConnection ic = getCurrentInputConnection();
+        CharSequence before = ic == null ? null : ic.getTextBeforeCursor(64, 0);
+        view.setWordSuggestions(WordLearner.suggest(this, trailingWord(before)));
+    }
+
+    private void learnLastWord(CharSequence before) {
+        if (canLearnWords()) WordLearner.learn(this, trailingWord(before));
     }
 
     private void finishWord() {
@@ -127,12 +169,14 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         if (ic == null) return;
         finishWord();
         ic.commitText(s, 1);
+        updateWordSuggestions();
     }
 
     @Override public void onText(String text) {
         commit(text);
         updateShift();
         updateSuggestion();
+        updateWordSuggestions();
     }
 
     @Override public void onLetter(char letter) {
@@ -143,10 +187,13 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
             ic.setComposingText(convert(), 1);
             view.consumeShift();
         } else {
-            ic.commitText(String.valueOf(letter), 1);
+            String typed = view.layout() == KeyboardView.ENGLISH
+                    ? EnglishFonts.apply(String.valueOf(letter), view.fontStyle()) : String.valueOf(letter);
+            ic.commitText(typed, 1);
             view.consumeShift();
             updateShift();
         }
+        updateWordSuggestions();
     }
 
     @Override public void onLigature(String text) {
@@ -158,9 +205,21 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         } else {
             commit(text);
         }
+        updateWordSuggestions();
     }
 
     @Override public void onSuggestion(String text) { if (text != null) commit(text); }
+
+    @Override public void onWordSuggestion(String text) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || text == null) return;
+        String current = trailingWord(ic.getTextBeforeCursor(64, 0));
+        if (current.isEmpty()) return;
+        finishWord();
+        ic.deleteSurroundingText(current.length(), 0);
+        ic.commitText(text, 1);
+        updateWordSuggestions();
+    }
 
     @Override public void onClip(String text) { commit(text); }
 
@@ -180,6 +239,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         } else {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);   // safe with emoji and selections
         }
+        updateWordSuggestions();
     }
 
     private void space() {
@@ -187,6 +247,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         if (ic == null) return;
         finishWord();
         CharSequence before = password ? null : ic.getTextBeforeCursor(2, 0);
+        if (before != null) learnLastWord(ic.getTextBeforeCursor(64, 0));
         if (!noCompose && before != null && before.length() == 2 && before.charAt(1) == ' '
                 && Character.isLetterOrDigit(before.charAt(0))) {
             ic.deleteSurroundingText(1, 0);       // double space gives ". "
@@ -194,12 +255,14 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         } else {
             ic.commitText(" ", 1);
         }
+        updateWordSuggestions();
     }
 
     private void enter() {
         InputConnection ic = getCurrentInputConnection();
         EditorInfo info = getCurrentInputEditorInfo();
         if (ic == null || info == null) return;
+        learnLastWord(ic.getTextBeforeCursor(64, 0));
         finishWord();
         int action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
         if ((info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
@@ -236,7 +299,9 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
                 }
             }
         }
-        toast("No voice typing keyboard is enabled");
+        finishWord();
+        toast("Choose or enable a voice keyboard in the keyboard picker");
+        imm.showInputMethodPicker();
     }
 
     private void picker() {
@@ -256,9 +321,19 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
             case KeyboardView.ABC: view.setPage(KeyboardView.LETTERS); break;
             case KeyboardView.NUMPAD: finishWord(); view.setPage(KeyboardView.NUM_PAGE); break;
             case KeyboardView.LANG:
-            case KeyboardView.T_TRANSLATE: finishWord(); view.toggleLanguage(); break;
-            case KeyboardView.T_HIDE: finishWord(); requestHideSelf(0); break;
-            case KeyboardView.T_LOCK: toast("Typed and copied text is never saved or sent. Internet is only for app updates"); break;
+                finishWord(); view.toggleLanguage(); break;
+            case KeyboardView.T_HOME:
+                finishWord();
+                startActivity(new Intent(this, SetupActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                break;
+            case KeyboardView.T_LOCK:
+                incognito = !incognito;
+                view.setIncognito(incognito);
+                updateWordSuggestions();
+                toast(incognito ? "Incognito on: typed words will not be learned"
+                        : "Incognito off: word learning follows Settings");
+                break;
             case KeyboardView.T_EDIT:
                 finishWord();
                 view.setPage(view.page() == KeyboardView.EDIT_PAGE ? KeyboardView.LETTERS : KeyboardView.EDIT_PAGE);
@@ -267,8 +342,8 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
                 if (view.sinhala()) {
                     view.toggleLigatures();        // joined-letter bar in Sinhala layouts
                 } else {
-                    view.toggleAutoCap();
-                    toast("Auto capitals " + (view.autoCap() ? "on" : "off"));
+                    finishWord();
+                    view.setPage(KeyboardView.FONT_PAGE);
                 }
                 break;
             case KeyboardView.T_CLIP:
@@ -290,5 +365,6 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         }
         updateShift();
         updateSuggestion();
+        updateWordSuggestions();
     }
 }

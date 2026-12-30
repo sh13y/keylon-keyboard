@@ -67,6 +67,12 @@ public class SetupActivity extends Activity {
         box.addView(theme);
 
         check("numberRow", "Number row instead of toolbar", false);
+        check("autoCap", "Automatic capitalization (English)", true);
+        check("learnWords", "Learn repeated words for suggestions (saved on this device)", false);
+        button("Clear learned words", v -> {
+            WordLearner.clear(this);
+            status.setText("Learned words cleared.");
+        });
 
         slider("gapX", "Side gap between keys");
         slider("gapY", "Gap between rows");
@@ -75,7 +81,7 @@ public class SetupActivity extends Activity {
         button("Clear clipboard history", v -> Clips.clear());
         text("Changes apply the next time the keyboard opens.\n"
                 + "Internet is used only to check for and download updates from GitHub. "
-                + "Only these settings are saved.");
+                + "Learned words are saved only if you enable word learning. Incognito pauses learning.");
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);

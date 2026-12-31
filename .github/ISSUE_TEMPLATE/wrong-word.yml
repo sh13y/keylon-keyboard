@@ -1,0 +1,30 @@
+name: A word came out wrong
+description: Keylon wrote the wrong Sinhala word. Tell on it here.
+title: "Wrong word: "
+body:
+  - type: input
+    id: typed
+    attributes:
+      label: What did you type?
+      placeholder: puluwan
+    validations:
+      required: true
+  - type: input
+    id: got
+    attributes:
+      label: What did Keylon write?
+      placeholder: පුලුවන්
+    validations:
+      required: true
+  - type: input
+    id: wanted
+    attributes:
+      label: What should it be?
+      placeholder: පුළුවන්
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: You don't have to. If you do, remember that everyone can read this page, so no private messages.

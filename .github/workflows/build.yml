@@ -1,26 +1,31 @@
 name: Build and release APK
 
+# Never rename this file. The version of the app is 100 + the number of times GitHub has run it. A renamed file starts at 1
+# again, and phones ignore a version that is lower than the one they have.
+
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency: release        # one at a time, so the newest build is always the newest release
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
 
@@ -34,18 +39,21 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keylon.jks"
 
-      - name: Build
+      - name: Test and build
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/keylon.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle testDebugUnitTest assembleRelease --no-daemon
 
+      # The app looks for the tag v<version code> and the file keylon.apk, and shows the notes as "what's new"
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$((100 + GITHUB_RUN_NUMBER))
-          cp app/build/outputs/apk/release/app-release.apk keylon.apk
-          git log -1 --pretty=%s > notes.txt
-          gh release create "v$VERSION" keylon.apk --target "$GITHUB_SHA" --title "Keylon build $VERSION" --notes-file notes.txt
+          APK=app/build/outputs/apk/release
+          CODE=$(jq -r '.elements[0].versionCode' $APK/output-metadata.json)
+          NAME=$(jq -r '.elements[0].versionName' $APK/output-metadata.json)
+          cp $APK/app-release.apk keylon.apk
+          git log -1 --pretty=%B | grep -v '^Co-Authored-By:' > notes.txt
+          gh release create "v$CODE" keylon.apk --target "$GITHUB_SHA" --title "Keylon $NAME" --notes-file notes.txt --latest

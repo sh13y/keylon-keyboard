@@ -1,0 +1,2 @@
+# Vulgar words: they can be typed like any other word, but the keyboard never offers them. See MakeLexicon.java.
+පුක පුකේ පුකට පුකෙන් පුකවල් පුකක් පුකයි පුකත් පුකෙනුත් පයිය පයියෙ පයියේ පොන්න පොන්නයා අවජාතක අවජාතකයා බිජ්ජ තොපි තොපිට තොපිව

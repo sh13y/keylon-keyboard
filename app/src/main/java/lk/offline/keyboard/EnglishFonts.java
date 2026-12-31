@@ -6,8 +6,9 @@ public final class EnglishFonts {
         "Normal", "Bold", "Italic", "Bold italic", "Script", "Bold script",
         "Fraktur", "Bold fraktur", "Double-struck", "Sans-serif", "Sans bold",
         "Sans italic", "Sans bold italic", "Monospace", "Circled", "Negative circled",
-        "Squared", "Negative squared"
+        "Squared", "Negative squared", "Small caps", "Tiny", "Wide", "Strikethrough", "Underline"
     };
+    private static final int STRIKE = 21, UNDERLINE = 22;
 
     private EnglishFonts() {}
 
@@ -22,6 +23,7 @@ public final class EnglishFonts {
             int cp = input.codePointAt(i);
             i += Character.charCount(cp);
             out.appendCodePoint(map(cp, style));
+            if (style >= STRIKE && cp > ' ') out.append(style == STRIKE ? '\u0336' : '\u0332');
         }
         return out.toString();
     }
@@ -37,6 +39,9 @@ public final class EnglishFonts {
         if (style == 15) return negativeCircled(cp);
         if (style == 16) return boxed(cp, 0x1F130);
         if (style == 17) return boxed(cp, 0x1F170);
+        if (style == 18) return mappedTable(cp, null, SMALL_CAPS);
+        if (style == 19) return mappedTable(cp, null, TINY);
+        if (style == 20) return cp > ' ' && cp <= '~' ? 0xFF01 + cp - '!' : cp;
 
         int upper = 0, lower = 0, digits = 0;
         switch (style) {
@@ -62,7 +67,7 @@ public final class EnglishFonts {
     }
 
     private static int mappedTable(int cp, String upper, String lower) {
-        if (cp >= 'A' && cp <= 'Z') return upper.codePointAt(upper.offsetByCodePoints(0, cp - 'A'));
+        if (cp >= 'A' && cp <= 'Z' && upper != null) return upper.codePointAt(upper.offsetByCodePoints(0, cp - 'A'));
         if (cp >= 'a' && cp <= 'z') return lower.codePointAt(lower.offsetByCodePoints(0, cp - 'a'));
         return cp;
     }
@@ -75,7 +80,9 @@ public final class EnglishFonts {
         return cp;
     }
 
+    // these three styles only exist as capitals
     private static int negativeCircled(int cp) {
+        if (cp >= 'a' && cp <= 'z') cp -= 'a' - 'A';
         if (cp >= 'A' && cp <= 'Z') return 0x1F150 + cp - 'A';
         if (cp >= '1' && cp <= '9') return 0x2776 + cp - '1';
         if (cp == '0') return 0x24FF;
@@ -83,10 +90,13 @@ public final class EnglishFonts {
     }
 
     private static int boxed(int cp, int upperStart) {
+        if (cp >= 'a' && cp <= 'z') cp -= 'a' - 'A';
         if (cp >= 'A' && cp <= 'Z') return upperStart + cp - 'A';
         return cp;
     }
 
+    private static final String SMALL_CAPS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
+    private static final String TINY = "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖᑫʳˢᵗᵘᵛʷˣʸᶻ";
     private static final String SCRIPT_UPPER =
             "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵";
     private static final String SCRIPT_LOWER =

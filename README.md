@@ -244,6 +244,12 @@ Push to `main`. GitHub runs the tests, builds the app, signs it and puts it unde
 
 The licence texts are in [`licenses/`](licenses).
 
+## 📜 Licence
+
+[MIT](LICENSE). Use it, change it, share it, just keep my name in it. If it breaks, you get to keep both pieces.
+
+The Sinhala word list, the font and the emoji names belong to the people above and keep their own licences.
+
 ## 🐛 Found a bug?
 
 It's not a bug, it's a feature with confidence.

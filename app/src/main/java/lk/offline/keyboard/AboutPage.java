@@ -55,13 +55,15 @@ public class AboutPage extends Page {
 
         heading("Privacy");
         note("Keylon never sends what you type anywhere. There are no ads, and nothing is counted or tracked.");
-        note("The internet is used for one thing: to look for a new version on GitHub and download it.");
+        note("The internet is used for two things: to look for a new version on GitHub and download it, and to download emoji packs when you tap one.");
         note("Saved on this phone: your settings, shortcuts, pinned clips, recent emoji and the words you add. If you switch learning on, words you repeat are saved too, but not in private mode. The clipboard history is not saved.");
         note("Voice typing and translating open other apps of your phone, which have their own rules.");
 
         heading("Thanks to");
         row("Sinhala words", "From the word list of the National Languages Processing Centre, University of Moratuwa, shortened and corrected. CC BY 4.0", null, null);
-        row("Urbanist font", "The Urbanist Project Authors. SIL Open Font License 1.1", null, null);
+        row("Urbanist and Inter fonts", "The Urbanist Project Authors, The Inter Project Authors. SIL Open Font License 1.1", null, null);
+        row("Icons of the emoji groups", "Material Icons by Google. Apache License 2.0", null, null);
+        row("Emoji packs", "Noto Color Emoji by Google and Blobmoji by Constantin A., SIL Open Font License 1.1. Fluent Emoji by Microsoft, MIT License. Twemoji by Twitter, Inc and other contributors, CC BY 4.0. OpenMoji by HfG Schwäbisch Gmünd, CC BY-SA 4.0", null, null);
         row("Emoji list", "Unicode, Inc. Unicode License v3", null, null);
         divider();
         row("Source code", "github.com/sh13y/keylon-keyboard", null, () -> {

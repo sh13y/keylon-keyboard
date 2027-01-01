@@ -36,9 +36,9 @@ public class SetupActivity extends Page {
         setup = Ui.column(this);
         box.addView(setup);
         Object[][] tiles = {
-            {"Themes", R.drawable.ic_themes, ThemesPage.class}, {"Settings", R.drawable.ic_settings, SettingsPage.class}, {"Guide", R.drawable.ic_guide, GuidePage.class},
-            {"Backup", R.drawable.ic_backup, BackupPage.class}, {"Toolbar", R.drawable.ic_toolbar, ToolbarPage.class}, {"Gestures", R.drawable.ic_gestures, GesturesPage.class},
-            {"Shortcuts", R.drawable.ic_shortcuts, ShortcutsPage.class}, {"Dictionary", R.drawable.ic_dictionary, DictionaryPage.class}, {"Resize", R.drawable.ic_resize, ResizePage.class}
+            {"Guide", R.drawable.ic_guide, GuidePage.class}, {"Themes", R.drawable.ic_themes, ThemesPage.class}, {"Settings", R.drawable.ic_settings, SettingsPage.class},
+            {"Gestures", R.drawable.ic_gestures, GesturesPage.class}, {"Shortcuts", R.drawable.ic_shortcuts, ShortcutsPage.class}, {"Toolbar", R.drawable.ic_toolbar, ToolbarPage.class},
+            {"Emoji", R.drawable.ic_smile, EmojiPage.class}, {"Backup", R.drawable.ic_backup, BackupPage.class}, {"Dictionary", R.drawable.ic_dictionary, DictionaryPage.class}
         };
         LinearLayout row = null;
         for (int i = 0; i < tiles.length; i++) {
@@ -47,7 +47,7 @@ public class SetupActivity extends Page {
                 row.setPadding(px(16), 0, px(16), 0);
                 box.addView(row, wide());
             }
-            row.addView(tile((String) tiles[i][0], (int) tiles[i][1], (Class<?>) tiles[i][2], i == 2), Ui.size(0, px(114), 1));
+            row.addView(tile((String) tiles[i][0], (int) tiles[i][1], (Class<?>) tiles[i][2], i == 0), Ui.size(0, px(114), 1));
         }
         gap(12);
 
@@ -101,7 +101,7 @@ public class SetupActivity extends Page {
         LinearLayout t = Ui.column(this);
         t.setGravity(Gravity.CENTER);
         int colour = special ? accent : 0xFFE8E8E8;
-        ImageView i = Ui.icon(this, icon, colour, 40);
+        ImageView i = Ui.icon(this, icon, colour, 43);
         t.addView(i);
         TextView label = Ui.text(this, name, 16.5f, colour, 600);
         label.setPadding(0, px(9), 0, 0);
@@ -196,7 +196,7 @@ public class SetupActivity extends Page {
         panel.addView(head);
         item("Emoji Styles", R.drawable.ic_smile, EmojiPage.class);
         item("Theme Gallery", R.drawable.ic_themes, ThemesPage.class);
-        item("Dictionary", R.drawable.ic_dictionary, DictionaryPage.class);
+        item("Resize Keyboard", R.drawable.ic_resize, ResizePage.class);
         item("About App", R.drawable.ic_info, AboutPage.class);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(Math.max(px(232), getResources().getDisplayMetrics().widthPixels * 58 / 100), Ui.MATCH, Gravity.START);
         drawer.addView(panel, p);

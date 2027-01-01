@@ -4,6 +4,7 @@ import android.text.InputFilter;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /** Text shortcuts: a few letters that become a whole sentence. */
 public class ShortcutsPage extends Page {
@@ -16,10 +17,14 @@ public class ShortcutsPage extends Page {
 
     private void show() {
         box.removeAllViews();
-        toggle("expand", true, "Expand on space", "Type gm and space, get “Good morning!”. Backspace undoes it.");
-        divider();
-        for (Shortcuts.Item i : Shortcuts.all(this)) row(i.text, i.keys, null, () -> edit(i));
+        for (Shortcuts.Item i : Shortcuts.all(this)) {
+            LinearLayout row = row(i.text, i.keys, null, () -> edit(i));
+            row.setMinimumHeight(px(76));
+            ((TextView) row.findViewWithTag("subtitle")).setTextSize(16);
+        }
         if (Shortcuts.all(this).isEmpty()) note("No shortcuts yet. Add one with the round button.");
+        divider();
+        toggle("expand", true, "Expand on space", "Type gm and space, get “Good morning!”. Backspace undoes it.");
         gap(110);
     }
 

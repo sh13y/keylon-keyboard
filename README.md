@@ -135,15 +135,20 @@ While you type, the keys that can change the last letter light up, and other spe
 **Tools**
 
 - 👆 **Gestures:** slide on the space bar to change the language, hold it to move the cursor instead of poking the screen 14 times, slide left across the keys to delete a word, slide down to get it back
-- 📋 **Clipboard history with pins**, for that account number you copy eleven times a week
+- 📋 **Clipboard history with pins**, for that account number you copy eleven times a week. Hold a clip to pin or delete it, or switch the whole thing off
 - 😀 **Emoji with search** in English, Singlish and Sinhala, and 🇱🇰 at the front of the line
+- 🎭 **Emoji packs to download:** Android, Windows, Twitter, the old blobs and OpenMoji. Or bring your own font file
 - 🏷️ **Word stickers**, ready-made or from whatever you just typed
-- ✏️ **Editor page** with arrows, select, copy, undo and redo
+- ✏️ **Text editor** with arrows, select, copy, cut, paste, undo and redo
 - 🧮 **Does your maths:** type `50+25=` and tap the answer. No more opening the calculator like an animal
 - 📏 **Converts units:** `5 km to m`
 - 🔢 **Number pad** that shows up by itself for OTPs and phone numbers
 - 🔠 **English text styles:** bold, italic, script, monospace and other Unicode styles
 - 🕶️ **Private mode:** nothing is remembered while it is on
+
+<p align="center">
+  <img src="docs/panels.webp" width="100%" alt="The emoji page, the clipboard with a pinned phone number, and the text editor">
+</p>
 
 **Looks**
 
@@ -159,7 +164,7 @@ While you type, the keys that can change the last letter light up, and other spe
 
 Your messages are none of my business. I have my own problems.
 
-- **Internet is used for one thing:** checking this repo for updates and downloading them. All of that lives in [`Updater.java`](app/src/main/java/lk/offline/keyboard/Updater.java), which never sees what you type. You can switch off the daily check.
+- **Internet is used for two things:** checking this repo for updates, and downloading an emoji pack when you tap one. All of that lives in [`Updater.java`](app/src/main/java/lk/offline/keyboard/Updater.java), which never sees what you type. You can switch off the daily check.
 - **No analytics, no tracking, no ads.**
 - **Typed text is never sent by Keylon.** Word learning is off by default. If you switch it on, repeated words are saved on this phone for suggestions. Private mode pauses it, and passwords, e-mail addresses, URLs and numbers are never learned.
 - **Clipboard history lives in memory only**, and vanishes when Android stops the keyboard. Clips that you pin are saved on this phone, because a pin that falls out is not a pin.
@@ -174,7 +179,9 @@ Two buttons hand you over to somebody else. The mic opens your phone's voice key
 
 **What's the catch?** The customer support. See the origin story.
 
-**Does it work without internet?** Yes. Only the update check needs it.
+**Does it work without internet?** Yes. Only updates and emoji packs need it.
+
+**Can I have the iPhone or WhatsApp emoji?** Those belong to companies with more lawyers than I have commits, so Keylon only offers packs whose makers give them away. If you have another emoji font file, Keylon can use it: **Emoji → Your font**. Either way, only your keyboard changes. Your friends see whatever their own phone draws.
 
 **It wrote the wrong word.** Tap the right one above the keys. If it keeps happening, [tell me the word](https://github.com/sh13y/keylon-keyboard/issues/new?template=wrong-word.yml) and I'll have a word with it.
 
@@ -205,6 +212,7 @@ All of that happens on your phone, before you reach the next key.
 | [`Wijesekara.java`](app/src/main/java/lk/offline/keyboard/Wijesekara.java) | The other way to type Sinhala |
 | [`Theme.java`](app/src/main/java/lk/offline/keyboard/Theme.java), [`Pictures.java`](app/src/main/java/lk/offline/keyboard/Pictures.java) | The looks. Sigiriya lives in the second one |
 | [`Updater.java`](app/src/main/java/lk/offline/keyboard/Updater.java) | The only file that goes on the internet |
+| [`EmojiPacks.java`](app/src/main/java/lk/offline/keyboard/EmojiPacks.java) | The emoji packs: where they are, whose they are, and a fingerprint so nobody can swap them |
 | [`SinhalaTest.java`](app/src/test/java/lk/offline/keyboard/SinhalaTest.java) | Words that must never come out wrong again |
 | [`tools/`](tools) | Small programs that make the dictionary (`MakeLexicon.java`) and the emoji list (`make_emoji.py`). Misspelled words go in `misspelled.txt` |
 
@@ -238,7 +246,9 @@ Push to `main`. GitHub runs the tests, builds the app, signs it and puts it unde
 ## 🙏 Standing on shoulders
 
 - Sinhala words: [A Word Frequency List for Sinhala](https://github.com/nlpcuom/Word-Frequency-List-for-Sinhala) by A. Fernando and G. Dias, National Languages Processing Centre, University of Moratuwa, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shortened to 40,000 words, with common misspellings moved to the right word and some spoken words added.
-- App font: [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu, SIL Open Font License 1.1.
+- Fonts: [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu in the app and [Inter](https://github.com/rsms/inter) by Rasmus Andersson on the keys (shortened to Latin letters), both SIL Open Font License 1.1.
+- Icons of the emoji groups: [Material Icons](https://github.com/google/material-design-icons) by Google, Apache License 2.0, resized.
+- Emoji packs, and the little 😍 that stands for each: [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) by Google and [Blobmoji](https://github.com/C1710/blobmoji) by Constantin A., SIL Open Font License 1.1. [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, [as a font](https://github.com/tetunori/fluent-emoji-webfont) by tetunori, MIT License. [Twemoji](https://github.com/jdecked/twemoji) by Twitter, Inc and other contributors, [as a font](https://github.com/JoeBlakeB/ttf-twemoji) by JoeBlakeB, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [OpenMoji](https://openmoji.org) by HfG Schwäbisch Gmünd, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Emoji names: Unicode 16.0, Unicode License v3.
 - Wijesekara layout: SLS 1134, with three keys moved to fit a phone.
 
@@ -248,7 +258,7 @@ The licence texts are in [`licenses/`](licenses).
 
 [MIT](LICENSE). Use it, change it, share it, just keep my name in it. If it breaks, you get to keep both pieces.
 
-The Sinhala word list, the font and the emoji names belong to the people above and keep their own licences.
+The Sinhala word list, the fonts, the emoji and their names, and the emoji group icons belong to the people above and keep their own licences.
 
 ## 🐛 Found a bug?
 

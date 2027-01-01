@@ -31,7 +31,7 @@ final class Backup {
     /** Only true on this phone. */
     private static final Set<String> LOCAL = new HashSet<>();
     static {
-        for (String key : new String[] {"backupFile", "backupTime", "backupName", "backupAuto", "version", "emojiFont", "photoTime", "askedToNotify"}) LOCAL.add(key);
+        for (String key : new String[] {"backupFile", "backupTime", "backupName", "backupAuto", "version", "emojiFont", "ownFont", "photoTime", "askedToNotify"}) LOCAL.add(key);
     }
 
     static String write(Context c) throws JSONException {

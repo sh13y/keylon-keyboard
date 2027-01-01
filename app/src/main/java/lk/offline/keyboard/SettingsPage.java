@@ -24,6 +24,7 @@ public class SettingsPage extends Page {
 
         row("Resize keyboard", "Adjust keyboard height & paddings", null, () -> startActivity(new Intent(this, ResizePage.class)));
         toggle("numberRow", false, "Number & emoji row", "Slide the row sideways to switch between them");
+        toggle("clipOn", true, "Clipboard history", "Keep what you copy, to paste it again later");
         toggle("clipExpire", false, "Auto-clear clipboard", "Delete unpinned clips after a day");
         divider();
 
@@ -32,7 +33,7 @@ public class SettingsPage extends Page {
         toggle("emojiKey", true, "Dedicated emoji key", null);
         divider();
 
-        row("Emoji style", prefs.getString("emojiFont", "").isEmpty() ? "Default" : prefs.getString("emojiFont", ""), null, () -> startActivity(new Intent(this, EmojiPage.class)));
+        emoji = row("Emoji style", EmojiPacks.chosenName(this), null, () -> startActivity(new Intent(this, EmojiPage.class)));
         toggle("allEmoji", false, "Enable full emoji set", "Display emojis not supported by your device");
         divider();
 
@@ -46,6 +47,13 @@ public class SettingsPage extends Page {
         toggle("spaceAfter", true, "Space after punctuation", null);
         toggle("doubleSpace", true, "Double space period", "Double tap space-bar to add a period with space");
         gap(24);
+    }
+
+    private LinearLayout emoji;
+
+    @Override protected void onResume() {
+        super.onResume();
+        subtitle(emoji, EmojiPacks.chosenName(this));          // another style may have been chosen meanwhile
     }
 
     private int method() { return !prefs.getBoolean("wijesekara", false) ? 0 : prefs.getBoolean("phonetic", true) ? 2 : 1; }

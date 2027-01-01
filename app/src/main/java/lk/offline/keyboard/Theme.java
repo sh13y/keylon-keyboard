@@ -189,6 +189,9 @@ final class Theme {
     /** The colour next to the phone's navigation buttons. */
     int bottomColour() { return picture != null ? 0xFF000000 : back[back.length - 1]; }
 
+    /** One plain colour for things that are not keys: clips, the circle around a tab. */
+    int card() { return keys == Keys.RAISED || keys == Keys.FLAT ? blend(top, bottom, 0.5f) : alpha(text, 44); }
+
     // ---- colour ----
 
     static int blend(int a, int b, float t) {

@@ -22,8 +22,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * The ONLY file that uses the network. It reads the latest GitHub release and downloads its APK.
- * It has no access to the keyboard: nothing you type or copy is ever passed to it.
+ * The ONLY file that uses the network. It reads the latest GitHub release and downloads its APK, and it downloads an emoji
+ * pack when you tap one. It has no access to the keyboard: nothing you type or copy is ever passed to it.
  */
 public final class Updater {
     private Updater() {}
@@ -72,6 +72,25 @@ public final class Updater {
                     return new Release(version, a.getString("browser_download_url"), json.optString("body"));
             }
             return null;
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    interface Progress {
+        /** @return false to stop */
+        boolean more(int bytes);
+    }
+
+    /** Downloads one file, for {@link EmojiPacks}. Call off the main thread. */
+    static void download(String address, OutputStream out, Progress progress) throws IOException {
+        HttpURLConnection h = open(address);
+        try (InputStream in = h.getInputStream()) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0; ) {
+                out.write(buffer, 0, n);
+                if (!progress.more(n)) return;
+            }
         } finally {
             h.disconnect();
         }

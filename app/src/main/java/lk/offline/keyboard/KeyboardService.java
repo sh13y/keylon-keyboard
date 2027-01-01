@@ -73,7 +73,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
     private long goneAt, wordBeforeAt;
 
     private final ClipboardManager.OnPrimaryClipChangedListener clipListener = () -> rememberClip(true);
-    private static final List<String> NOT_SETTINGS = Arrays.asList("recentEmoji", "pins", "layout", "rowOfEmoji", "shortcuts", "version", "backupTime");
+    private static final List<String> NOT_SETTINGS = Arrays.asList("recentEmoji", "pins", "layout", "rowOfEmoji", "shortcuts", "version", "backupTime", "clipHeld");
     private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener = (p, key) -> {
         if (view == null || NOT_SETTINGS.contains(key)) return;
         if ("allEmoji".equals(key) || "emojiFont".equals(key)) loadWords();
@@ -639,7 +639,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         if (extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE")) return;
         long copied = now ? System.currentTimeMillis() : about.getTimestamp();
         CharSequence text = clip.getItemAt(0).getText();
-        if (secret || incognito) Clips.skip(copied);
+        if (secret || incognito || !prefs.getBoolean("clipOn", true)) Clips.skip(copied);
         else if (text != null) Clips.add(this, text.toString(), copied);
     }
 

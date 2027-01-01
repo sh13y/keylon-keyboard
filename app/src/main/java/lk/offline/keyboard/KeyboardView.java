@@ -3,8 +3,6 @@ package lk.offline.keyboard;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -54,12 +52,13 @@ public class KeyboardView extends View {
             DELETE_WORD = 20, DELETE_ALL = 21, PASTE_LAST = 22, RESTORE = 23, VOICE = 24,
             E_LEFT = 30, E_RIGHT = 31, E_UP = 32, E_DOWN = 33, E_HOME = 34, E_END = 35, E_ALL = 36, E_COPY = 37, E_CUT = 38, E_PASTE = 39, E_SELECT = 40, E_UNDO = 41, E_REDO = 42,
             FIND = 50, CLIP_CLEAR = 51, CLOSE_STRIP = 52, CLEAR_QUERY = 53, TITLE = 54, STICKER_TEXT = 55, JOIN = 56, NUMBER = 57,
+            CLIP_SWITCH = 58, CLIP_DELETE = 59, SHOW_EMOJI = 60, SHOW_STICKERS = 61,
             TOOL = 100, TAB = 200, CLIP = 300, PIN = 400, FONT = 500, STICKER = 600;
 
     static final int LETTERS = 0, SYMBOL_PAGE = 1, EMOJI_PAGE = 2, EDIT_PAGE = 3, NUM_PAGE = 4, CLIP_PAGE = 5, SEARCH_PAGE = 6, FONT_PAGE = 7, STICKER_PAGE = 8;
 
-    private static final float W = 1440, H = 940, BAR = 168, FIRST = 186, PITCH = 191, KEY_W = 126, KEY_H = 150, COLUMN = 144,
-            NUMBER_ROW = 132, QUERY_ROW = 128, LIST_TOP = 172, LIST_BOTTOM = 744;
+    private static final float W = 1440, H = 950, BAR = 178, FIRST = 196, PITCH = 191, KEY_W = 126, KEY_H = 150, COLUMN = 144,
+            NUMBER_ROW = 132, QUERY_ROW = 128, TAB_W = 159.2f, GAP = 38, LINE = 79.2f;
 
     private final Listener listener;                // null: this is only a picture of the keyboard
     private final Feedback feedback;
@@ -69,11 +68,21 @@ public class KeyboardView extends View {
     private final RectF box = new RectF();
     private final Rect ink = new Rect();
     private final SparseArray<Drawable> icons = new SparseArray<>();
-    private final ColorMatrixColorFilter grey;
+    private final Typeface sans, bold;
+
+    private static final int[] TABS = {R.drawable.ic_tab_clock, R.drawable.ic_tab_smileys, R.drawable.ic_tab_people, R.drawable.ic_tab_nature, R.drawable.ic_tab_food,
+            R.drawable.ic_tab_travel, R.drawable.ic_tab_activity, R.drawable.ic_tab_objects, R.drawable.ic_tab_signs, R.drawable.ic_tab_flags};
+
+    /** Shown among the clips until the first one was held down. */
+    private static final String[][] TIPS = {
+        {"Everything you copy is kept here. Tap it to write it again.", "Hold a clip down to pin it or to delete it.", "Pinned clips stay on top and are saved on this phone."},
+        {"ඔබ copy කරන හැම දෙයක්ම මෙතන තියෙනවා. ආයෙත් ලියන්න එක tap කරන්න.", "Clip එකක් ඔබාගෙන ඉන්න: pin කරන්න හෝ මකන්න පුළුවන්.", "Pin කළ clips උඩින්ම තියෙනවා, phone එකේ save වෙනවා."}
+    };
 
     // settings
     private Theme theme;
     private Typeface emojiFont;
+    private boolean emojiPack;
     private float gapX, gapY;
     private int height = 100, padLeft, padRight, padBottom, longPressMs = 250;
     private boolean numberRow, rowOfEmoji, popups = true, emojiKey = true;
@@ -88,15 +97,15 @@ public class KeyboardView extends View {
     private String typed = "", query = "";
     private List<Suggestion> suggestions = Collections.emptyList();
     private boolean stripClosed;
-    private int toolPage;
+    private int toolPage, group;
+    private String held;                                             // the clip that shows its two buttons
 
     // what is on the screen
     private final List<Key> keys = new ArrayList<>(), list = new ArrayList<>(), strip = new ArrayList<>();
     private float kx = 1, ky = 1, u = 1, left;
     private float[] rows = {0};
     private int keysHeight, inset;
-    private float listHeight, scroll, stripWidth, stripX;
-    private float[] sections = {};
+    private float listTop, listBottom, listHeight, scroll, stripWidth, stripX;
     private List<String> clips = new ArrayList<>(), recentEmoji = new ArrayList<>();
     private String flash;
     private long flashUntil;
@@ -106,10 +115,10 @@ public class KeyboardView extends View {
         this.listener = listener;
         feedback = new Feedback(context);
         text.setTextAlign(Paint.Align.CENTER);
+        sans = Ui.keyFont(context, 400);
+        bold = Ui.keyFont(context, 600);
+        text.setTypeface(sans);
         scroller = new OverScroller(context);
-        ColorMatrix m = new ColorMatrix();
-        m.setSaturation(0);
-        grey = new ColorMatrixColorFilter(m);
         applySettings(Prefs.get(context));
     }
 
@@ -131,6 +140,7 @@ public class KeyboardView extends View {
         off = p.getStringSet("gesturesOff", Collections.emptySet());
         bar = Tool.bar(p);
         emojiFont = Ui.emojiFont(getContext());
+        emojiPack = EmojiPacks.chosen(getContext()) != null;
         layouts.clear();
         if (p.getBoolean("phonetic", true)) layouts.add(Layouts.SINGLISH);
         if (p.getBoolean("wijesekara", false)) layouts.add(Layouts.WIJESEKARA);
@@ -159,7 +169,9 @@ public class KeyboardView extends View {
         scroller.forceFinished(true);
         page = p;
         symbolPage = 0;
-        scroll = 0;
+        scroll = stripX = 0;
+        group = 0;
+        held = null;
         query = "";
         selecting = false;
         if (p == EMOJI_PAGE || p == SEARCH_PAGE) recentEmoji = Emoji.recent(getContext());      // a copy: they must not jump while you tap
@@ -211,7 +223,7 @@ public class KeyboardView extends View {
         if (!typed.equals(this.typed) && !typed.isEmpty()) stripClosed = false;
         suggestions = next;
         this.typed = typed;
-        stripX = 0;
+        if (page != EMOJI_PAGE) stripX = 0;
         refresh();
     }
 
@@ -297,6 +309,8 @@ public class KeyboardView extends View {
         list.clear();
         strip.clear();
         listHeight = 0;
+        listTop = BAR;
+        listBottom = H;
         switch (page) {
             case LETTERS:
                 buildBar();
@@ -307,7 +321,7 @@ public class KeyboardView extends View {
             case SEARCH_PAGE: buildSearch(FIRST + extra); break;
             case SYMBOL_PAGE: buildBar(); buildSymbols(); break;
             case NUM_PAGE: buildBar(); buildNumpad(); break;
-            case EDIT_PAGE: buildBar(); buildEdit(); break;
+            case EDIT_PAGE: buildEdit(); break;
             case EMOJI_PAGE: buildEmoji(); break;
             case CLIP_PAGE: buildClips(); break;
             case FONT_PAGE: buildFonts(); break;
@@ -336,7 +350,7 @@ public class KeyboardView extends View {
             float w = (W - 120) / n;
             for (int i = 0; i < n; i++) {
                 String s = Layouts.JOINED[i];
-                add(8 + i * w, 16, w - 10, 136).label(s.equals("\u200D") ? "ZWJ" : s, s.length() == 1 ? 36 : 56).code(JOIN);
+                add(8 + i * w, 21, w - 10, 136).label(s.equals("\u200D") ? "ZWJ" : s, s.length() == 1 ? 36 : 56).code(JOIN);
             }
             add(W - 110, 0, 110, BAR).code(TOOL + Tool.JOINED.ordinal()).icon(R.drawable.ic_close).flat();
         } else if (stripOpen()) {
@@ -345,12 +359,12 @@ public class KeyboardView extends View {
             float[] widths = new float[suggestions.size()];
             for (int i = 0; i < widths.length; i++) {
                 Suggestion s = suggestions.get(i);
-                text.setTypeface(s.main ? Typeface.DEFAULT_BOLD : null);
+                text.setTypeface(s.main ? bold : sans);
                 text.setTextSize(58 * u);
                 widths[i] = Math.max(150, Math.min(620, text.measureText(shown(s)) / kx + 76));
                 wide += widths[i];
             }
-            text.setTypeface(null);
+            text.setTypeface(sans);
             float more = Math.max(0, room - wide) / widths.length;
             for (int i = 0; i < widths.length; i++) {
                 Suggestion s = suggestions.get(i);
@@ -362,7 +376,7 @@ public class KeyboardView extends View {
             for (int i = 0; i < Tool.COLUMNS; i++) {
                 Tool t = bar.get((twoPages() ? toolPage : 0) * Tool.COLUMNS + i);
                 if (t != null) add(98 + i * 207 - 100, 0, 200, BAR).code(TOOL + t.ordinal())
-                        .icon(t == Tool.PRIVATE && incognito ? R.drawable.ic_private_on : t.icon).flat().on(isOn(t));
+                        .icon(t == Tool.PRIVATE && incognito ? R.drawable.ic_private_on : t.icon).size(78).flat().on(isOn(t));
             }
         }
     }
@@ -409,7 +423,7 @@ public class KeyboardView extends View {
             for (int i = 0; i < Layouts.LATIN[r].length(); i++) {
                 String letter = Layouts.LATIN[r].substring(i, i + 1);
                 if (shift > 0) letter = letter.toUpperCase(Locale.ROOT);
-                Key k = add(from[r] + i * COLUMN, top + r * PITCH, KEY_W, KEY_H).label(letter, 88).more(Layouts.more(layout, r, i, numberRow, shift > 0));
+                Key k = add(from[r] + i * COLUMN, top + r * PITCH, KEY_W, KEY_H).label(letter, 86).more(Layouts.more(layout, r, i, numberRow, shift > 0));
                 if (layout != Layouts.SINGLISH) continue;
                 String meaning = Translit.meaning(letter);           // z has none: it waits for its partner, zg = ඟ
                 if (meaning != null) { k.hint = meaning; k.more = first(meaning, k.more); }
@@ -429,7 +443,7 @@ public class KeyboardView extends View {
     }
 
     private void shiftKey(float x, float y, float w) {
-        add(x, y, w, KEY_H).code(SHIFT).icon(shift == 0 ? R.drawable.ic_shift : shift == 1 ? R.drawable.ic_shift_on : R.drawable.ic_caps).flat().special().on(shift == 2);
+        add(x, y, w, KEY_H).code(SHIFT).icon(shift == 0 ? R.drawable.ic_shift : shift == 1 ? R.drawable.ic_shift_on : R.drawable.ic_caps).size(shift == 2 ? 72 : 84).flat().special().on(shift == 2);
     }
 
     private void bottomRow(float y) {
@@ -438,14 +452,14 @@ public class KeyboardView extends View {
         if (search || !letters) mode.code(ABC).label("ABC", 54);
         else if (numeric) mode.code(NUMPAD).label("123", 54);
         else mode.code(SYMBOLS).icon(R.drawable.ic_symbols);
-        if (emojiKey) add(212, y, 150, KEY_H).code(EMOJI).icon(R.drawable.ic_smile).flat().special().more(new String[] {",", "’", "\"", ":", ";", "!", "?"});
+        if (emojiKey) add(212, y, 150, KEY_H).code(EMOJI).icon(R.drawable.ic_smile).size(73).flat().special().more(new String[] {",", "’", "\"", ":", ";", "!", "?"});
         else add(212, y, 150, KEY_H).label(",", 70).flat().special().more(new String[] {"’", "\"", ":", ";", "!", "?"});
         float x = 369;
         if (layouts.size() > 1) {
             add(x, y, KEY_W, KEY_H).code(LANG).label(Layouts.BADGE[nextLayout()], nextLayout() == Layouts.WIJESEKARA ? 46 : 54);
             x += COLUMN;
         }
-        add(x, y, 1071 - x, KEY_H).code(SPACE).label(Layouts.NAME[layout], 54);
+        add(x, y, 1071 - x, KEY_H).code(SPACE).label(Layouts.NAME[layout], 56);
         add(1085, y, 140, KEY_H).label(".", 80).flat().special().more(Layouts.period(sinhala()));
         add(1236, y, 184, KEY_H).code(ENTER).icon(enterIcon()).flat().special();
     }
@@ -474,127 +488,173 @@ public class KeyboardView extends View {
         String[][] n = {{"+", "1", "2", "3"}, {"-", "4", "5", "6"}, {phone ? "(" : "*", "7", "8", "9"}, {"", phone ? "*" : ".", "0", phone ? "#" : ","}};
         String[][] more = {{"±"}, {"–", "—"}, phone ? new String[] {")"} : new String[] {"/", "(", ")", "%"}, null};
         for (int r = 0; r < 4; r++) {
-            float y = 180 + r * 188;
+            float y = 190 + r * 188;
             for (int i = r == 3 ? 1 : 0; i < 4; i++) {
                 Key k = i == 0 ? add(9, y, 230, 166) : add(257 + (i - 1) * 314, y, 296, 166);
                 k.label(n[r][i], i > 0 && r < 3 || i == 2 ? 92 : 72);
                 if (i == 0) k.more(more[r]).special();
             }
         }
-        delete(1201, 180, 230, 166).cap = true;
-        Key space = add(1201, 368, 230, 166).code(SPACE).label("␣", 72).special();
-        add(1201, 556, 230, 166).label(phone ? "." : "=", 72).special();
-        add(1201, 744, 230, 166).code(ENTER).icon(enterIcon()).special();
-        add(9, 744, 230, 166).code(ABC).label("ABC", 54).special();
+        delete(1201, 190, 230, 166).cap = true;
+        Key space = add(1201, 378, 230, 166).code(SPACE).label("␣", 72).special();
+        add(1201, 566, 230, 166).label(phone ? "." : "=", 72).special();
+        add(1201, 754, 230, 166).code(ENTER).icon(enterIcon()).special();
+        add(9, 754, 230, 166).code(ABC).label("ABC", 54).special();
         space.hint = null;
     }
 
+    /** The top of a page that has no toolbar: a way back, and what this is. */
+    private void header(String s) {
+        back();
+        add(172, 0, 1020, BAR).code(TITLE).label(s, 72).flat();
+    }
+
+    private void back() { add(0, 0, 158, BAR).code(ABC).icon(R.drawable.ic_back_circle).size(76).flat(); }
+
     private void buildEdit() {
-        int[][] codes = {{E_HOME, E_UP, E_END, E_ALL}, {E_LEFT, E_SELECT, E_RIGHT, E_COPY}, {E_UNDO, E_DOWN, E_REDO, E_CUT}};
-        int[][] icon = {{0, R.drawable.ic_up, 0, R.drawable.ic_select_all}, {R.drawable.ic_left, R.drawable.ic_select, R.drawable.ic_right, R.drawable.ic_copy},
-                {R.drawable.ic_undo, R.drawable.ic_down, R.drawable.ic_redo, R.drawable.ic_cut}};
-        String[][] label = {{"Home", "", "End", "All"}, {"", "Select", "", "Copy"}, {"Undo", "", "Redo", "Cut"}};
-        for (int r = 0; r < 3; r++)
-            for (int i = 0; i < 4; i++)
-                add(9 + i * 358 + (i == 3 ? 12 : 0), FIRST + r * PITCH, i == 3 ? 336 : 342, 168).code(codes[r][i]).icon(icon[r][i]).label(label[r][i], label[r][i].isEmpty() ? 88 : 46)
-                        .on(codes[r][i] == E_SELECT && selecting);
-        listButtons("Space");
-        add(1095, FIRST + 3 * PITCH, 336, KEY_H).code(E_PASTE).icon(R.drawable.ic_paste).label("Paste", 46);
-        keys.removeIf(k -> k.code == ENTER);
+        header("Text Editor");
+        edit(0, 260, 212, E_UP, R.drawable.ic_step_up, "");
+        edit(1, 24, 212, E_LEFT, R.drawable.ic_step_left, "");
+        edit(1, 260, 212, E_SELECT, 0, "Select").on(selecting);
+        edit(1, 498, 212, E_RIGHT, R.drawable.ic_step_right, "");
+        edit(2, 260, 212, E_DOWN, R.drawable.ic_step_down, "");
+        edit(3, 24, 326, E_HOME, R.drawable.ic_step_home, "");
+        edit(3, 382, 328, E_END, R.drawable.ic_step_end, "");
+        edit(0, 770, 306, E_COPY, 0, "COPY");
+        edit(0, 1108, 306, E_CUT, 0, "CUT");
+        edit(1, 770, 306, E_PASTE, 0, "PASTE");
+        edit(1, 1108, 306, E_ALL, 0, "Select All");
+        edit(2, 770, 306, E_UNDO, 0, "UNDO");
+        edit(2, 1108, 306, E_REDO, 0, "REDO");
+        delete(770, FIRST + 3 * PITCH, 306, KEY_H);
+        add(1108, FIRST + 3 * PITCH, 306, KEY_H).code(ENTER).icon(enterIcon()).flat().special();
     }
 
-    /** The bottom row of the pages with a list. */
-    private void listButtons(String middle) {
+    private Key edit(int row, float x, float w, int code, int icon, String name) {
+        return add(x, FIRST + row * PITCH, w, KEY_H).code(code).icon(icon).label(name, icon == 0 ? 56 : 84);
+    }
+
+    /** The bottom row of the emoji and the stickers. */
+    private void emojiRow() {
         float y = FIRST + 3 * PITCH;
-        add(20, y, 220, KEY_H).code(ABC).label("ABC", 54).flat().special();
-        add(300, y, 540, KEY_H).code(SPACE).label(middle, 50);
-        delete(880, y, 184, KEY_H);
-        add(1236, y, 184, KEY_H).code(ENTER).icon(enterIcon()).flat().special();
+        add(20, y, 172, KEY_H).code(ABC).label("A", 80).flat().special();
+        add(446, y + 11, 257, 128).code(SHOW_EMOJI).label("Emojis", 56).flat();
+        add(711, y + 11, 276, 128).code(SHOW_STICKERS).label("Stickers", 56).flat();
+        delete(1236, y, 184, KEY_H);
     }
 
-    private void title(String s, float y) {
-        Key k = place(list, 0, 0, W, 1).code(TITLE).label(s, 42).flat();
-        k.r.set(left + 24 * u, y, getWidth(), y + 84 * u);
+    /** The place for the keys, in pixels. */
+    private float room() { return getWidth() - left - padRight * getResources().getDisplayMetrics().density; }
+
+    private int columns(float width) { return Math.max(1, Math.round(room() / (width * u))); }
+
+    /** One place in a grid that fills the width. */
+    private Key cell(int i, int columns, float side, float top, float height, float gap) {
+        float w = (room() - 2 * side) / columns, x = left + side + i % columns * w, y = top + i / columns * height;
+        Key k = new Key(x + gap, y + gap, x + w - gap, y + height - gap);
+        list.add(k);
+        listHeight = Math.max(listHeight, y + height);
+        return k;
     }
-
-    private void header(String s) { add(40, 0, 900, BAR).code(TITLE).label(s, 58).flat(); }
-
-    /** @return the bottom of a grid of cells */
-    private float cell(int i, int columns, float top, float height, float gap, Key[] made) {
-        float w = (getWidth() - left - padRight * getResources().getDisplayMetrics().density) / columns, x = left + i % columns * w, y = top + i / columns * height;
-        made[0] = new Key(x + gap, y + gap, x + w - gap, y + height - gap);
-        list.add(made[0]);
-        return top + (i / columns + 1) * height;
-    }
-
-    private int columns(float width) { return Math.max(1, Math.round((getWidth() - left) / (width * u))); }
 
     private void buildEmoji() {
-        add(0, 0, 130, BAR).code(FIND).icon(R.drawable.ic_search).flat();
-        int n = Emoji.TABS.length, columns = columns(180);
-        float w = (W - 130) / n, y = 0;
-        sections = new float[n];
-        Key[] made = {null};
-        List<String> recent = recentEmoji;
-        for (int g = 0; g < n; g++) {
-            add(130 + g * w, 0, w, BAR).code(TAB + g).label(Emoji.TABS[g], 58).flat();
-            sections[g] = y;
-            int size = g == 0 ? recent.size() : Emoji.group(g).size();
-            if (size == 0) continue;
-            title(Emoji.TITLES[g], y);
-            y += 84 * u;
-            float end = y;
-            for (int i = 0; i < size; i++) {
-                end = cell(i, columns, y, 150 * u, 8 * u, made);
-                made[0].flat().label(g == 0 ? recent.get(i) : Emoji.group(g).get(i).emoji, 92).code = EMOJI;
-            }
-            y = end + 10 * u;
-        }
-        listHeight = y;
-        listButtons("Space");
+        back();
+        listBottom = 764;
+        place(strip, TAB_W, 0, TAB_W, BAR).code(FIND).icon(R.drawable.ic_search).size(84);
+        for (int g = 0; g < TABS.length; g++) place(strip, (g + 2) * TAB_W, 0, TAB_W, BAR).code(TAB + g).icon(TABS[g]).size(76);
+        stripWidth = ((TABS.length + 2) * TAB_W - W) * kx;
+        int size = group == 0 ? recentEmoji.size() : Emoji.group(group).size(), columns = columns(180);
+        for (int i = 0; i < size; i++)
+            cell(i, columns, 18 * u, -10 * u, 175.5f * u, 8 * u).flat().label(group == 0 ? recentEmoji.get(i) : Emoji.group(group).get(i).emoji, 91).code = EMOJI;
+        emojiRow();
+    }
+
+    /** Shows another group of emoji and brings its tab into view. */
+    private void openGroup(int g) {
+        if (g < 0 || g >= TABS.length) return;
+        group = g;
+        scroller.forceFinished(true);
+        scroll = 0;
+        float x = (g + 2) * TAB_W * kx, side = 0.6f * TAB_W * kx;
+        stripX = Math.max(x + TAB_W * kx + side - W * kx, Math.min(x - TAB_W * kx - side, stripX));
+        stripX = Math.max(0, Math.min(Math.max(0, stripWidth), stripX));
+        refresh();
     }
 
     private void buildClips() {
-        header("Clipboard");
+        SharedPreferences p = Prefs.get(getContext());
+        boolean keeping = p.getBoolean("clipOn", true);
+        header(keeping ? "Clipboard : ON" : "Clipboard : OFF");
+        add(1230, 0, 200, BAR).code(CLIP_SWITCH).flat().on(keeping);
         clips = Clips.all(getContext());
-        if (!clips.isEmpty()) add(1240, 0, 200, BAR).code(CLIP_CLEAR).icon(R.drawable.ic_trash).flat();
-        Key[] made = {null};
-        text.setTypeface(null);
+        if (held != null && !clips.contains(held)) held = null;
+        float[] bottom = new float[columns(720)];
+        Arrays.fill(bottom, (FIRST - BAR) * u);
+        boolean loose = false;
         for (int i = 0; i < clips.size(); i++) {
-            listHeight = cell(i, columns(720), 6 * u, 236 * u, 10 * u, made);
-            Key k = made[0].code(CLIP + i), pin;
-            String clip = clips.get(i).trim();
-            text.setTextSize(44 * u);
-            text.setTextAlign(Paint.Align.LEFT);
-            k.block = StaticLayout.Builder.obtain(clip, 0, Math.min(300, clip.length()), new TextPaint(text), (int) (k.r.width() - 136 * u))
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
-            text.setTextAlign(Paint.Align.CENTER);
-            boolean pinned = Clips.isPinned(getContext(), clips.get(i));
-            list.add(pin = new Key(k.r.right - 116 * u, k.r.top, k.r.right, k.r.top + 116 * u).code(PIN + i).icon(pinned ? R.drawable.ic_pinned : R.drawable.ic_pin).flat().on(pinned));
-            pin.size = 56;
+            String clip = clips.get(i);
+            boolean pinned = Clips.isPinned(getContext(), clip);
+            loose |= !pinned;
+            Key k = card(clip, bottom, pinned).code(CLIP + i);
+            if (clip.equals(held)) {
+                k.block = null;
+                half(k, 0).code(PIN + i).icon(pinned ? R.drawable.ic_pin : R.drawable.ic_pinned).label(pinned ? "Unpin" : "Pin", 56);
+                half(k, 1).code(CLIP_DELETE).icon(R.drawable.ic_trash).label("Delete", 56);
+            } else if (pinned) {
+                Key pin = new Key(k.r.right - 100 * u, k.r.top, k.r.right, k.r.top + 100 * u).code(PIN + i).icon(R.drawable.ic_pinned).size(65).flat();
+                list.add(pin);
+            }
         }
-        listButtons("Space");
+        if (clips.isEmpty() || !p.getBoolean("clipHeld", false)) for (String tip : TIPS[sinhala() ? 1 : 0]) card(tip, bottom, false).code(TITLE);
+        for (float b : bottom) listHeight = Math.max(listHeight, b);
+        if (loose) {
+            list.add(new Key(left + GAP * u, listHeight, left + room() - GAP * u, listHeight + 130 * u).code(CLIP_CLEAR).label(Clips.isPinned(getContext(), clips.get(0)) ? "Delete all that are not pinned" : "Delete all", 50).flat());
+            listHeight += 130 * u + GAP * u;
+        }
+    }
+
+    /** A card as high as its text, in the shortest column. */
+    private Key card(String s, float[] bottom, boolean pin) {
+        int at = 0;
+        for (int i = 1; i < bottom.length; i++) if (bottom[i] < bottom[at] - 1) at = i;
+        float gap = GAP * u, w = (room() - gap * (bottom.length + 1)) / bottom.length, x = left + gap + at * (w + gap);
+        TextPaint p = new TextPaint(text);
+        p.setTypeface(sans);
+        p.setTextSize(56 * u);
+        p.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetricsInt m = p.getFontMetricsInt();
+        s = s.trim();
+        StaticLayout block = StaticLayout.Builder.obtain(s, 0, Math.min(400, s.length()), p, Math.max(1, (int) (w - (pin ? 130 : 62) * u)))
+                .setLineSpacing(LINE * u - (m.descent - m.ascent), 1).setMaxLines(6).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
+        Key k = new Key(x, bottom[at], x + w, bottom[at] + (58.4f + LINE * block.getLineCount()) * u);
+        k.block = block;
+        k.card = true;
+        list.add(k);
+        bottom[at] = k.r.bottom + gap;
+        return k;
+    }
+
+    /** The left or the right half of a clip, as a button. */
+    private Key half(Key k, int side) {
+        float middle = k.r.centerX();
+        Key h = new Key(side == 0 ? k.r.left : middle, k.r.top, side == 0 ? middle : k.r.right, k.r.bottom).flat();
+        list.add(h);
+        return h;
     }
 
     private void buildFonts() {
-        header("Stylish fonts");
-        Key[] made = {null};
-        for (int i = 0; i < EnglishFonts.count(); i++) {
-            listHeight = cell(i, columns(480), 6 * u, 160 * u, 9 * u, made);
-            made[0].code(FONT + i).label(EnglishFonts.preview(i), 54).on(i == fontStyle).hint = EnglishFonts.name(i);
-        }
-        listButtons("Space");
+        header("Stylish Fonts");
+        for (int i = 0; i < EnglishFonts.count(); i++)
+            cell(i, columns(480), 14 * u, 9 * u, 172 * u, 9 * u).code(FONT + i).label(EnglishFonts.preview(i), 54).on(i == fontStyle).hint = EnglishFonts.name(i);
+        listHeight += 20 * u;
     }
 
     private void buildStickers() {
         header("Stickers");
-        add(840, 24, 580, 120).code(STICKER_TEXT).label("Make one from my text", 44);
-        Key[] made = {null};
-        for (int i = 0; i < Stickers.count(); i++) {
-            listHeight = cell(i, columns(480), 6 * u, 300 * u, 10 * u, made);
-            made[0].code(STICKER + i);
-        }
-        listButtons("Space");
+        listBottom = 764;
+        add(800, 26, 602, 126).code(STICKER_TEXT).label("Make one from my text", 46);
+        for (int i = 0; i < Stickers.count(); i++) cell(i, columns(480), 14 * u, 6 * u, 300 * u, 10 * u).code(STICKER + i);
+        emojiRow();
     }
 
     private void buildSearch(float top) {
@@ -625,9 +685,9 @@ public class KeyboardView extends View {
         boolean blank = mode == Mode.CURSOR;
         if (!list.isEmpty()) {
             c.save();
-            c.clipRect(0, LIST_TOP * ky, getWidth(), LIST_BOTTOM * ky);
-            c.translate(0, LIST_TOP * ky - scroll);
-            float from = scroll - 10, to = scroll + (LIST_BOTTOM - LIST_TOP) * ky + 10;
+            c.clipRect(0, listTop * ky, getWidth(), listBottom * ky);
+            c.translate(mode == Mode.PAGES ? slide : 0, listTop * ky - scroll);
+            float from = scroll - 10, to = scroll + (listBottom - listTop) * ky + 10;
             for (Key k : list) if (k.r.bottom > from && k.r.top < to) draw(c, k, ms);
             c.restore();
         }
@@ -654,7 +714,15 @@ public class KeyboardView extends View {
     private void draw(Canvas c, Key k, long ms) {
         boolean pressed = k == down && mode != Mode.NONE && mode != Mode.DONE && k.code != TITLE;
         float cx = k.r.centerX(), cy = k.r.centerY(), room = k.r.width();
-        if (k.cap || pressed) {
+        if (k.card) {
+            fill.setColor(pressed ? theme.down : theme.card());
+            c.drawRoundRect(k.r, 54 * u, 54 * u, fill);
+        } else if (k.code == SHOW_EMOJI || k.code == SHOW_STICKERS) {
+            if (pressed || k.code == (page == EMOJI_PAGE ? SHOW_EMOJI : SHOW_STICKERS)) {
+                fill.setColor(theme.card());
+                c.drawRoundRect(k.r, k.r.height() / 2, k.r.height() / 2, fill);
+            }
+        } else if (k.cap || pressed) {
             box.set(k.r);
             if (k.cap && list.isEmpty()) box.inset(Math.min(gapX * kx, box.width() * 0.3f), Math.min(gapY * ky, box.height() * 0.3f));
             else if (!k.cap) box.inset(Math.max(0, (box.width() - 170 * u) / 2), Math.max(0, (box.height() - 150 * u) / 2));
@@ -665,31 +733,31 @@ public class KeyboardView extends View {
         text.setColor(colour);
         if (k.block != null) {
             c.save();
-            c.translate(k.r.left + 26 * u, k.r.top + 24 * u);
-            k.block.getPaint().setColor(colour);
+            c.translate(k.r.left + 36 * u, k.r.top + 91.5f * u - k.block.getLineBaseline(0));
+            k.block.getPaint().setColor(k.code == TITLE ? Theme.alpha(colour, 190) : colour);
             k.block.draw(c);
             c.restore();
             return;
         }
+        if (k.card) return;
         if (k.code >= STICKER) { Stickers.draw(c, k.code - STICKER, k.r); return; }
+        if (k.code == CLIP_SWITCH) { drawSwitch(c, k, theme.textAt(cx, getWidth(), ms)); return; }
         if (k.code == TITLE) {
             text.setTextAlign(Paint.Align.LEFT);
-            text.setTypeface(Ui.font(getContext(), 600));
-            text.setAlpha(k.cap || !list.isEmpty() && k.size < 50 ? 170 : 255);
-            label(c, k.label, k.r.left + (k.cap ? 40 * u : 0), cy, k.size, k.r.width() - 200 * u);
+            text.setAlpha(k.cap ? 170 : 255);
+            label(c, k.label, k.r.left + (k.cap ? 40 * u : 0), cy, k.size, k.r.width() - (k.cap ? 200 * u : 0));
             text.setTextAlign(Paint.Align.CENTER);
-            text.setTypeface(null);
             text.setAlpha(255);
             return;
         }
-        if (k.code >= TAB && k.code < CLIP) { drawTab(c, k, cx, cy); return; }
         if (k.code == SPACE && mode == Mode.LANGUAGE) { drawLanguages(c, k); return; }
         if (k.icon != 0) {
-            boolean below = !k.label.isEmpty();                       // icon with a name under it
-            if (!below) icon(c, k.icon, cx, cy, k.size == 70 ? 66 : k.size, colour);
-            else {
-                icon(c, k.icon, cx, cy - 22 * u, 56, colour);
-                label(c, k.label, cx, cy + 44 * u, 38, k.r.width() * 0.9f);
+            if (k.label.isEmpty()) icon(c, k.icon, cx, cy, k.size == 70 ? 84 : k.size, colour);
+            else {                                                     // an icon with a name beside it
+                text.setTextSize(k.size * u);
+                float half = text.measureText(k.label) / 2;
+                icon(c, k.icon, cx - half - 10 * u, cy, 66, colour);
+                label(c, k.label, cx + 38 * u, cy, k.size, k.r.width());
             }
         } else if (k.code == FONT || k.code > FONT && k.code < STICKER) {
             label(c, k.label, cx, cy - 16 * u, k.size, k.r.width() * 0.88f);
@@ -702,19 +770,21 @@ public class KeyboardView extends View {
             boolean letter = k.code == 0 && k.on;                     // a key that combines: only its hint is coloured
             if (letter) text.setColor(theme.textAt(cx, getWidth(), ms));
             if (emoji) text.setTypeface(emojiFont);
-            label(c, k.label, cx, cy + (k.label.equals(".") ? -6 * u : 0), k.size, room * (emoji ? 1.2f : 0.92f));
-            text.setTypeface(null);
+            label(c, emoji ? face(k.label) : k.label, cx, cy + (k.label.equals(".") ? -6 * u : 0), k.size, room * (emoji ? 1.2f : 0.92f));
+            text.setTypeface(sans);
         }
         if (k.hint != null) {
             text.setColor(colour);
             text.setAlpha(k.on ? 255 : 205);
-            if (k.on) text.setTypeface(Typeface.DEFAULT_BOLD);
+            if (k.on) text.setTypeface(bold);
             boolean comma = k.hint.equals(",");                          // so small that it needs help
             label(c, k.hint, k.r.right - 29 * u, k.r.top + (comma ? 22 : 28) * u, k.on ? 50 : comma ? 60 : 40, 60 * u);
-            text.setTypeface(null);
+            text.setTypeface(sans);
             text.setAlpha(255);
         }
     }
+
+    private String face(String emoji) { return emojiPack ? EmojiPacks.face(emoji) : emoji; }
 
     /** Text centred on a point, made smaller if it is wider than most. */
     private void label(Canvas c, String s, float x, float y, float size, float most) {
@@ -722,7 +792,7 @@ public class KeyboardView extends View {
         text.setTextSize(size * u);
         float w = text.measureText(s);
         if (w > most) text.setTextSize(size * u * most / w);
-        float base = y + text.getTextSize() * 0.355f;
+        float base = y + text.getTextSize() * 0.3635f;
         if (!s.isEmpty() && s.charAt(0) >= '\u0DCA' && s.charAt(0) <= '\u0DDF') {      // a sign reaches far above or below its dotted circle
             text.getTextBounds(s, 0, s.length(), ink);
             base = y - ink.exactCenterY();
@@ -742,43 +812,50 @@ public class KeyboardView extends View {
         d.draw(c);
     }
 
-    private void drawTab(Canvas c, Key k, float cx, float cy) {
-        int now = 0;
-        for (int g = 0; g < sections.length; g++) if (sections[g] <= scroll + 90 * u) now = g;
-        boolean active = k.code == TAB + now;
-        text.setTypeface(emojiFont);
-        if (!active) { text.setColorFilter(grey); text.setAlpha(130); }
-        label(c, k.label, cx, cy, k.size, k.r.width());
-        text.setColorFilter(null);
-        text.setAlpha(255);
-        text.setTypeface(null);
-        if (!active) return;
-        fill.setColor(theme.accent);
-        c.drawRoundRect(cx - 34 * u, k.r.bottom - 16 * u, cx + 34 * u, k.r.bottom - 8 * u, 4 * u, 4 * u, fill);
+    private void drawSwitch(Canvas c, Key k, int colour) {
+        float x = k.r.centerX(), y = k.r.centerY(), half = 64 * u;
+        fill.setColor(theme.card());
+        c.drawRoundRect(x - half, y - half / 2, x + half, y + half / 2, half / 2, half / 2, fill);
+        fill.setColor(k.on ? colour : Theme.alpha(colour, 130));
+        c.drawCircle(x + (k.on ? half / 2 : -half / 2), y, 20.5f * u, fill);
     }
+
+    /** The tabs of the emoji page. The search and the open group stand on a circle. */
+    private void drawTab(Canvas c, Key k, long ms) {
+        float x = k.r.centerX(), y = k.r.centerY();
+        if (k.code == FIND || k.code == TAB + group || k == down) {
+            fill.setColor(k == down ? theme.down : theme.card());
+            c.drawCircle(x, y, 65 * u, fill);
+        }
+        icon(c, k.icon, x, y, k.size, theme.textAt(x - stripX, getWidth(), ms));
+    }
+
+    /** How much of the bar stays in place at the left of a strip. */
+    private float stripLeft() { return page == SEARCH_PAGE ? 0 : page == EMOJI_PAGE ? TAB_W : 104; }
 
     private void drawStrip(Canvas c, long ms) {
         c.save();
-        boolean words = page != SEARCH_PAGE;
-        c.clipRect(words ? left + 104 * kx : 0, 0, getWidth(), BAR * ky);
+        boolean words = stripOpen();
+        c.clipRect(stripLeft() == 0 ? 0 : left + stripLeft() * kx, 0, getWidth(), BAR * ky);
         c.translate(-stripX, 0);
         for (int i = 0; i < strip.size(); i++) {
             Key k = strip.get(i);
+            if (k.icon != 0) { drawTab(c, k, ms); continue; }
             if (k == down) {
                 box.set(k.r);
                 box.inset(8 * u, 14 * u);
                 theme.drawKey(c, box, u, getWidth(), true, true, ms);
             }
             text.setColor(colour(k, ms));
-            text.setTypeface(k.on ? Typeface.DEFAULT_BOLD : words ? null : emojiFont);
+            text.setTypeface(k.on ? bold : words ? sans : emojiFont);
             if (words && suggestions.get(i).kind == Suggestion.TYPED) text.setAlpha(170);
-            label(c, k.label, k.r.centerX(), k.r.centerY(), k.size, k.r.width() - 40 * u);
+            label(c, words ? k.label : face(k.label), k.r.centerX(), k.r.centerY(), k.size, k.r.width() - 40 * u);
             if (words && i > 0) {
                 fill.setColor(Theme.alpha(theme.textAt(k.r.left, getWidth(), ms), 60));
                 c.drawRect(k.r.left - 1.5f * u, k.r.centerY() - 34 * u, k.r.left + 1.5f * u, k.r.centerY() + 34 * u, fill);
             }
         }
-        text.setTypeface(null);
+        text.setTypeface(sans);
         c.restore();
     }
 
@@ -821,7 +898,7 @@ public class KeyboardView extends View {
         text.setAlpha(150);
         text.setTypeface(Ui.font(getContext(), 500));
         label(c, "Slide to move the cursor", getWidth() / 2f, (BAR + 210) * ky, 46, getWidth());
-        text.setTypeface(null);
+        text.setTypeface(sans);
         text.setAlpha(255);
     }
 
@@ -834,7 +911,7 @@ public class KeyboardView extends View {
         c.drawRoundRect(x - half, y - 48 * u, x + half, y + 48 * u, 48 * u, 48 * u, fill);
         text.setColor(Theme.alpha(0xFFFFFFFF, a));
         label(c, flash, x, y, 48, half * 2);
-        text.setTypeface(null);
+        text.setTypeface(sans);
         text.setAlpha(255);
     }
 
@@ -857,7 +934,7 @@ public class KeyboardView extends View {
     }
 
     private void drawChoices(Canvas c) {
-        float h = 164 * u, y = (down.r.top + (list.contains(down) ? LIST_TOP * ky - scroll : 0)) - 12 * u - h;
+        float h = 164 * u, y = (down.r.top + (list.contains(down) ? listTop * ky - scroll : 0)) - 12 * u - h;
         if (y < 6 * u) y = 6 * u;
         box.set(choiceLeft - 8 * u, y, choiceLeft + cellW * choices.length + 8 * u, y + h);
         bubble(c, box, 38 * u);
@@ -869,10 +946,10 @@ public class KeyboardView extends View {
                 c.drawRoundRect(x - cellW / 2 + 4 * u, y + 10 * u, x + cellW / 2 - 4 * u, y + h - 10 * u, 30 * u, 30 * u, fill);
             }
             text.setColor(i == choice ? (Theme.luminance(fill.getColor()) > 0.4 ? 0xFF1B1B1D : 0xFFFFFFFF) : theme.light() ? 0xFF1B1B1D : 0xFFFFFFFF);
-            text.setTypeface(emoji ? emojiFont : null);
-            label(c, choices[i], x, y + h / 2, emoji ? 88 : 78, cellW * 0.86f);
+            text.setTypeface(emoji ? emojiFont : sans);
+            label(c, emoji ? face(choices[i]) : choices[i], x, y + h / 2, emoji ? 88 : 78, cellW * 0.86f);
         }
-        text.setTypeface(null);
+        text.setTypeface(sans);
     }
 
     // ---- lists ----
@@ -880,7 +957,7 @@ public class KeyboardView extends View {
     private final OverScroller scroller;
     private VelocityTracker tracker;
 
-    private float mostScroll() { return Math.max(0, listHeight - (LIST_BOTTOM - LIST_TOP) * ky); }
+    private float mostScroll() { return Math.max(0, listHeight - (listBottom - listTop) * ky); }
 
     private void scrollTo(float y) {
         scroll = Math.max(0, Math.min(mostScroll(), y));
@@ -897,7 +974,7 @@ public class KeyboardView extends View {
     // ---- touch ----
 
     /** What the finger is doing. */
-    private enum Mode { NONE, KEY, LIST, STRIP, TOOLS, NUMBERS, CHOOSE, CURSOR, LANGUAGE, DONE }
+    private enum Mode { NONE, KEY, LIST, PAGES, STRIP, TOOLS, NUMBERS, CHOOSE, CURSOR, LANGUAGE, DONE }
 
     private Mode mode = Mode.NONE;
     private int pointer = -1;
@@ -924,7 +1001,7 @@ public class KeyboardView extends View {
     private final Runnable longPress = this::longPress;
 
     private void longPress() {
-        if (down == null || moved) return;
+        if (down == null || moved || mode == Mode.STRIP) return;
         int code = down.code;
         if (page == SEARCH_PAGE && code != 0) return;
         if (repeats(code)) { feedback.strong(); repeat.run(); return; }
@@ -941,9 +1018,9 @@ public class KeyboardView extends View {
         else if (code == ENTER) done(NEW_LINE);
         else if (code == SYMBOLS) done(NUMPAD);
         else if (code >= CLIP && code < PIN) {
-            Clips.remove(getContext(), clips.get(code - CLIP), System.currentTimeMillis());
+            held = clips.get(code - CLIP);
+            Prefs.get(getContext()).edit().putBoolean("clipHeld", true).apply();
             mode = Mode.DONE;
-            flash("Clip deleted");
             refresh();
         } else if (code >= TOOL && code < TAB) { flash(Tool.values()[code - TOOL].title); mode = Mode.DONE; }
         else return;
@@ -1010,14 +1087,14 @@ public class KeyboardView extends View {
         startY = lastY = y;
         startTime = e.getEventTime();
         moved = false;
-        if (!list.isEmpty() && y >= LIST_TOP * ky && y < LIST_BOTTOM * ky) {
+        if ((!list.isEmpty() || page == EMOJI_PAGE) && y >= listTop * ky && y < listBottom * ky) {
             boolean flying = !scroller.isFinished();               // a touch only stops a list that is moving
             scroller.forceFinished(true);
             mode = Mode.LIST;
-            down = flying ? null : find(list, x, y - LIST_TOP * ky + scroll, 1);
+            down = flying ? null : find(list, x, y - listTop * ky + scroll, 1);
             tracker = VelocityTracker.obtain();
             tracker.addMovement(e);
-        } else if (!strip.isEmpty() && y < BAR * ky && (page == SEARCH_PAGE || x > left + 100 * kx)) {
+        } else if (!strip.isEmpty() && y < BAR * ky && x >= (stripLeft() == 0 ? 0 : left + stripLeft() * kx)) {
             mode = Mode.STRIP;
             down = find(strip, x + stripX, y, 20 * u);
         } else {
@@ -1037,7 +1114,8 @@ public class KeyboardView extends View {
 
     private void move(float x, float y) {
         float dx = x - startX, dy = y - startY;
-        if (!moved && Math.max(Math.abs(dx), Math.abs(dy)) > (mode == Mode.LIST || mode == Mode.STRIP ? 24 : 60) * u) {
+        boolean starts = !moved && Math.max(Math.abs(dx), Math.abs(dy)) > (mode == Mode.LIST || mode == Mode.STRIP ? 24 : 60) * u;
+        if (starts) {
             moved = true;
             handler.removeCallbacks(longPress);
             if (mode == Mode.KEY) handler.removeCallbacks(repeat);
@@ -1045,8 +1123,14 @@ public class KeyboardView extends View {
         }
         switch (mode) {
             case LIST:
-                if (moved) { down = null; scrollTo(scroll + lastY - y); }
+                if (starts && page == EMOJI_PAGE && Math.abs(dx) > 1.3f * Math.abs(dy)) {
+                    mode = Mode.PAGES;
+                    down = null;
+                    slide = dx;
+                    invalidate();
+                } else if (moved) { down = null; scrollTo(scroll + lastY - y); }
                 break;
+            case PAGES: slide = dx; invalidate(); break;
             case STRIP:
                 if (moved) {
                     down = null;
@@ -1107,6 +1191,7 @@ public class KeyboardView extends View {
                     postInvalidateOnAnimation();
                 } else if (k != null) { feedback.key(k.code); tap(k); }
                 break;
+            case PAGES: if (Math.abs(sliding) > 170 * u) openGroup(group + (sliding < 0 ? 1 : -1)); break;
             case STRIP: if (!far && k != null) tapStrip(k); break;
             case TOOLS:
                 if (Math.abs(tools) > 140 * u) { toolPage ^= 1; refresh(); }
@@ -1159,6 +1244,7 @@ public class KeyboardView extends View {
 
     private void tapStrip(Key k) {
         if (page == SEARCH_PAGE) emoji(k.label);
+        else if (page == EMOJI_PAGE) tap(k);
         else if (k.code < suggestions.size()) listener.onSuggestion(suggestions.get(k.code));
     }
 
@@ -1174,16 +1260,27 @@ public class KeyboardView extends View {
         else if (code == PAGE) { symbolPage ^= 1; refresh(); }
         else if (code == CLOSE_STRIP) { stripClosed = true; refresh(); }
         else if (code == FIND) setPage(SEARCH_PAGE);
-        else if (code == CLIP_CLEAR) { Clips.clear(System.currentTimeMillis()); refresh(); }
+        else if (code == SHOW_EMOJI || code == SHOW_STICKERS) {
+            int to = code == SHOW_EMOJI ? EMOJI_PAGE : STICKER_PAGE;
+            if (page != to) setPage(to);
+        } else if (code == CLIP_SWITCH) {
+            Prefs.get(getContext()).edit().putBoolean("clipOn", !k.on).apply();
+            refresh();
+        } else if (code == CLIP_DELETE) { if (held != null) Clips.remove(getContext(), held, System.currentTimeMillis()); refresh(); }
+        else if (code == CLIP_CLEAR) { held = null; Clips.clear(System.currentTimeMillis()); refresh(); }
         else if (code >= STICKER) listener.onSticker(code - STICKER);
         else if (code == STICKER_TEXT) listener.onSticker(-1);
         else if (code >= FONT) {
             fontStyle = code - FONT;
             if (sinhala() && layouts.contains(Layouts.ENGLISH)) setLayout(Layouts.ENGLISH);
             setPage(LETTERS);
-        } else if (code >= PIN) { Clips.togglePin(getContext(), clips.get(code - PIN)); refresh(); }
-        else if (code >= CLIP) listener.onClip(clips.get(code - CLIP));
-        else if (code >= TAB) { scroller.forceFinished(true); scrollTo(sections[code - TAB]); }
+        } else if (code >= PIN) { held = null; Clips.togglePin(getContext(), clips.get(code - PIN)); refresh(); }
+        else if (code >= CLIP) {
+            String clip = clips.get(code - CLIP);
+            if (held == null) listener.onClip(clip);
+            held = null;                                           // the first tap only puts the two buttons away
+            refresh();
+        } else if (code >= TAB) openGroup(code - TAB);
         else listener.onKey(code);
     }
 

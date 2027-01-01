@@ -35,35 +35,48 @@ final class Ui {
 
     // ---- type ----
 
-    private static final SparseArray<Typeface> fonts = new SparseArray<>();
+    private static final SparseArray<Typeface> fonts = new SparseArray<>(), keyFonts = new SparseArray<>();
 
     /** Urbanist in this weight. Sinhala letters come from the phone's own font. */
-    static synchronized Typeface font(Context c, int weight) {
-        Typeface t = fonts.get(weight);
+    static Typeface font(Context c, int weight) { return font(c, fonts, "urbanist.ttf", weight); }
+
+    /** Inter: the letters on the keys. */
+    static Typeface keyFont(Context c, int weight) { return font(c, keyFonts, "inter.ttf", weight); }
+
+    private static synchronized Typeface font(Context c, SparseArray<Typeface> made, String file, int weight) {
+        Typeface t = made.get(weight);
         if (t == null) {
-            t = new Typeface.Builder(c.getAssets(), "urbanist.ttf").setFontVariationSettings("'wght' " + weight).setWeight(weight).build();
+            t = new Typeface.Builder(c.getAssets(), file).setFontVariationSettings("'wght' " + weight).setWeight(weight).build();
             if (t == null) t = weight >= 600 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
-            fonts.put(weight, t);
+            made.put(weight, t);
         }
         return t;
     }
 
     private static Typeface emoji;
-    private static long emojiTime;
+    private static String emojiKey;
 
+    /** The user's own emoji font. */
     static File emojiFile(Context c) { return new File(c.getFilesDir(), "emoji.ttf"); }
 
-    /** The emoji font the user chose, or null for the phone's own. */
+    /** Null if Android can not read the file. */
+    static Typeface font(File f) {
+        try {
+            return Typeface.createFromFile(f);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /** The emoji the user chose, or null for the phone's own. */
     static synchronized Typeface emojiFont(Context c) {
         if (Prefs.get(c).getString("emojiFont", "").isEmpty()) return null;
-        File f = emojiFile(c);
-        if (emoji == null || emojiTime != f.lastModified()) {
-            try {
-                emoji = Typeface.createFromFile(f);
-                emojiTime = f.lastModified();
-            } catch (RuntimeException unreadable) {
-                return null;
-            }
+        EmojiPacks.Pack pack = EmojiPacks.chosen(c);
+        File f = pack == null ? emojiFile(c) : EmojiPacks.file(c, pack);
+        String key = f.getName() + f.lastModified();
+        if (!key.equals(emojiKey)) {
+            emoji = f.exists() ? font(f) : null;
+            emojiKey = key;
         }
         return emoji;
     }

@@ -209,13 +209,13 @@ abstract class Page extends Activity {
 
     /** The round button at the bottom right. */
     ImageView floating(int icon, String name, Runnable click) {
-        ImageView b = Ui.icon(this, icon, Ui.NIGHT, 62);
-        b.setPadding(px(18), px(18), px(18), px(18));
-        b.setBackground(Ui.touch(Ui.round(accent, px(31)), px(31)));
+        ImageView b = Ui.icon(this, icon, Ui.NIGHT, 58);
+        b.setPadding(px(13), px(13), px(13), px(13));
+        b.setBackground(Ui.touch(Ui.round(accent, px(29)), px(29)));
         b.setElevation(px(6));
         b.setContentDescription(name);
         b.setOnClickListener(v -> click.run());
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(px(62), px(62), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(px(58), px(58), Gravity.BOTTOM | Gravity.END);
         p.setMargins(0, 0, px(SIDE), px(SIDE));
         frame.addView(b, p);
         box.setPadding(0, 0, 0, px(110));

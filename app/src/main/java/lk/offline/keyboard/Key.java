@@ -13,6 +13,7 @@ final class Key {
     int icon;                      // a drawable in place of the label
     boolean cap = true;            // has the shape of a key
     boolean special;               // shift, delete ...: some themes colour them differently
+    boolean card;                  // a plain shape with rounder corners: a clip
     boolean on;                    // switched on, chosen
     float size = 70;               // of the text, in units
     StaticLayout block;            // several lines of text, for a clip
@@ -20,6 +21,7 @@ final class Key {
     Key(float left, float top, float right, float bottom) { r = new RectF(left, top, right, bottom); }
 
     Key label(String text, float size) { label = text; this.size = size; return this; }
+    Key size(float units) { size = units; return this; }
     Key icon(int drawable) { icon = drawable; return this; }
     Key code(int c) { code = c; return this; }
     Key flat() { cap = false; return this; }

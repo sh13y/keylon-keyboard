@@ -20,10 +20,8 @@ import java.util.Set;
 public final class Emoji {
     private Emoji() {}
 
-    public static final String[] TABS = {"🕘", "😀", "👋", "🐶", "🍎", "🚗", "⚽", "💡", "❤️", "🏁"};
-    public static final String[] TITLES = {"Recent", "Smileys", "People", "Animals & nature", "Food & drink", "Travel & places",
-            "Activities", "Objects", "Symbols", "Flags"};
-    private static final int RECENT = 32;
+    /** Recent, smileys, people, animals and nature, food, travel, activities, objects, symbols, flags. */
+    private static final int GROUPS = 10, RECENT = 40;
     private static final String FIRST = "🇱🇰 😂 ❤️ 👍 🙏 😍 😊 😭 🔥 🎉";
 
     public static final class Item {
@@ -57,7 +55,7 @@ public final class Emoji {
         } catch (IOException missing) {
             // the emoji page then only shows recent ones
         }
-        while (list.size() < TABS.length) list.add(new ArrayList<>());
+        while (list.size() < GROUPS) list.add(new ArrayList<>());
         groups = list;
     }
 
@@ -88,7 +86,7 @@ public final class Emoji {
     /** Other versions of an emoji: skin tones, then the man and the woman. Empty if there are none. */
     public static List<String> versions(String emoji) {
         List<String> list = new ArrayList<>();
-        for (int g = 1; g < TABS.length; g++)
+        for (int g = 1; g < GROUPS; g++)
             for (Item i : group(g)) {
                 if (!i.emoji.equals(emoji)) continue;
                 if (i.tones) for (int colour = 0x1F3FB; colour <= 0x1F3FF; colour++) list.add(tone(emoji, colour));
@@ -141,7 +139,7 @@ public final class Emoji {
         if (q.length() < 2) return Collections.emptyList();
         Set<String> found = new LinkedHashSet<>();
         for (String row : WORDS) if (row.contains(q)) found.add(row.substring(0, row.indexOf(' ')));
-        for (int g = 1; g < TABS.length; g++)
+        for (int g = 1; g < GROUPS; g++)
             for (Item i : group(g)) if ((" " + i.name.toLowerCase(Locale.ROOT)).contains(q)) found.add(i.emoji);
         return new ArrayList<>(found);
     }

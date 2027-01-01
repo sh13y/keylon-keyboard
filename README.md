@@ -23,6 +23,8 @@
   <i>මට සල්ලි නෑ means "I have no money". It is also the business plan.</i>
 </p>
 
+**Want to try it first?** [Type on it in your browser](https://sh13y.github.io/keylon-keyboard/). Nothing to install, and it runs on the same dictionary.
+
 **Never seen GitHub before?** This page is where the app lives. Ignore everything that looks like code and press the yellow button.
 
 **Jump to:** [The story](#-the-origin-story) · [Install it](#-install-it) · [Type Sinhala](#-sinhala-in-two-minutes) · [What it does](#-what-it-does) · [Privacy](#-privacy) · [Questions](#-questions-nobody-asked-yet) · [The code](#-for-the-curious)
@@ -214,6 +216,7 @@ All of that happens on your phone, before you reach the next key.
 | [`Updater.java`](app/src/main/java/lk/offline/keyboard/Updater.java) | The only file that goes on the internet |
 | [`EmojiPacks.java`](app/src/main/java/lk/offline/keyboard/EmojiPacks.java) | The emoji packs: where they are, whose they are, and a fingerprint so nobody can swap them |
 | [`SinhalaTest.java`](app/src/test/java/lk/offline/keyboard/SinhalaTest.java) | Words that must never come out wrong again |
+| [`docs/`](docs) | The pictures on this page, and [the website](https://sh13y.github.io/keylon-keyboard/). Its [`engine.js`](docs/site/engine.js) is a translation of `Translit.java` and `Lexicon.java`. After changing those, run [`docs/site/check/compare.sh`](docs/site/check/compare.sh): it types 7,235 words on both and complains if they disagree |
 | [`tools/`](tools) | Small programs that make the dictionary (`MakeLexicon.java`) and the emoji list (`make_emoji.py`). Misspelled words go in `misspelled.txt` |
 
 **Build it yourself**
@@ -247,6 +250,7 @@ Push to `main`. GitHub runs the tests, builds the app, signs it and puts it unde
 
 - Sinhala words: [A Word Frequency List for Sinhala](https://github.com/nlpcuom/Word-Frequency-List-for-Sinhala) by A. Fernando and G. Dias, National Languages Processing Centre, University of Moratuwa, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Shortened to 40,000 words, with common misspellings moved to the right word and some spoken words added.
 - Fonts: [Urbanist](https://github.com/coreyhu/Urbanist) by Corey Hu in the app and [Inter](https://github.com/rsms/inter) by Rasmus Andersson on the keys (shortened to Latin letters), both SIL Open Font License 1.1.
+- On the website also [Abhaya Libre](https://github.com/mooniak/abhaya-libre-font) by Mooniak and [Noto Sans Sinhala](https://github.com/notofonts/sinhala) by Google, both SIL Open Font License 1.1, and the outline of the island from [Natural Earth](https://www.naturalearthdata.com), public domain.
 - Icons of the emoji groups: [Material Icons](https://github.com/google/material-design-icons) by Google, Apache License 2.0, resized.
 - Emoji packs, and the little 😍 that stands for each: [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) by Google and [Blobmoji](https://github.com/C1710/blobmoji) by Constantin A., SIL Open Font License 1.1. [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, [as a font](https://github.com/tetunori/fluent-emoji-webfont) by tetunori, MIT License. [Twemoji](https://github.com/jdecked/twemoji) by Twitter, Inc and other contributors, [as a font](https://github.com/JoeBlakeB/ttf-twemoji) by JoeBlakeB, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [OpenMoji](https://openmoji.org) by HfG Schwäbisch Gmünd, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Emoji names: Unicode 16.0, Unicode License v3.

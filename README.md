@@ -23,7 +23,7 @@
   <i>මට සල්ලි නෑ means "I have no money". It is also the business plan.</i>
 </p>
 
-**Want to try it first?** [Type on it in your browser](https://sh13y.github.io/keylon-keyboard/). Nothing to install, and it runs on the same dictionary.
+**Want to try it first?** [Type on it in your browser](https://sh13y.is-a.dev/keylon-keyboard/). Nothing to install, and it runs on the same dictionary.
 
 **Never seen GitHub before?** This page is where the app lives. Ignore everything that looks like code and press the yellow button.
 
@@ -216,7 +216,7 @@ All of that happens on your phone, before you reach the next key.
 | [`Updater.java`](app/src/main/java/lk/offline/keyboard/Updater.java) | The only file that goes on the internet |
 | [`EmojiPacks.java`](app/src/main/java/lk/offline/keyboard/EmojiPacks.java) | The emoji packs: where they are, whose they are, and a fingerprint so nobody can swap them |
 | [`SinhalaTest.java`](app/src/test/java/lk/offline/keyboard/SinhalaTest.java) | Words that must never come out wrong again |
-| [`docs/`](docs) | The pictures on this page, and [the website](https://sh13y.github.io/keylon-keyboard/). Its [`engine.js`](docs/site/engine.js) is a translation of `Translit.java` and `Lexicon.java`. After changing those, run [`docs/site/check/compare.sh`](docs/site/check/compare.sh): it types 7,235 words on both and complains if they disagree |
+| [`docs/`](docs) | The pictures on this page, and [the website](https://sh13y.is-a.dev/keylon-keyboard/). Its [`engine.js`](docs/site/engine.js) is a translation of `Translit.java` and `Lexicon.java`. After changing those, run [`docs/site/check/compare.sh`](docs/site/check/compare.sh): it types 7,235 words on both and complains if they disagree |
 | [`tools/`](tools) | Small programs that make the dictionary (`MakeLexicon.java`) and the emoji list (`make_emoji.py`). Misspelled words go in `misspelled.txt` |
 
 **Build it yourself**
